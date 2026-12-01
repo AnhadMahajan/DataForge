@@ -5,11 +5,11 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import {
   Activity,
-  ArrowDown,
   ArrowRight,
   Database,
   FileDown,
   FlaskConical,
+  MousePointerClick,
   ShieldCheck,
 } from 'lucide-react';
 import { getHealth } from '../../api/client';
@@ -19,7 +19,8 @@ import './showcase.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const HeroStage3D = lazy(() => import('../../components/three/HeroStage3D'));
+const HeroSplineStage = lazy(() => import('../../components/three/HeroSplineStage'));
+const RefractiveManifoldStage = lazy(() => import('../../components/three/RefractiveManifoldStage'));
 
 const CHAPTERS = [
   {
@@ -61,6 +62,27 @@ const CHAPTERS = [
       { value: '+3.4%', label: 'Held-out Macro F1 lift' },
       { value: '104.9%', label: 'TSTR utility retention' },
     ],
+  },
+];
+
+const ALGORITHMS = [
+  {
+    name: 'Gaussian Copula',
+    tag: 'Cholesky PSD',
+    desc: 'Maps empirical rank CDFs into standard normal space, decomposes joint correlation via Cholesky factorization, and inverts back to real quantiles.',
+    formula: 'Z ~ N(0, LLᵀ) → U = Φ(Z) → X̂ = F⁻¹(U)',
+  },
+  {
+    name: 'Multivariate KDE',
+    tag: 'Silverman h',
+    desc: 'Non-parametric kernel density smoothing that captures multi-modal distributions without assuming Gaussian marginals.',
+    formula: 'h = 0.9 · min(σ, IQR / 1.34) · n⁻¹/⁵',
+  },
+  {
+    name: 'SMOTE-NC',
+    tag: 'Mixed Space',
+    desc: 'Synthesizes minority samples along k-nearest Euclidean segments while penalizing categorical feature mismatches.',
+    formula: 'x_new = xᵢ + λ(x_zi − xᵢ), λ ~ U(0, 1)',
   },
 ];
 
@@ -126,7 +148,7 @@ export default function ShowcasePage() {
     if (reducedMotion) return undefined;
 
     const lenis = new Lenis({
-      duration: 1.15,
+      duration: 1.1,
       smoothWheel: true,
     });
     lenisRef.current = lenis;
@@ -140,17 +162,17 @@ export default function ShowcasePage() {
 
     const ctx = gsap.context(() => {
       gsap.from('.hero-reveal', {
-        y: 26,
+        y: 22,
         opacity: 0,
-        duration: 0.75,
-        stagger: 0.1,
+        duration: 0.7,
+        stagger: 0.08,
         ease: 'power3.out',
       });
 
       ScrollTrigger.create({
-        trigger: rootRef.current,
-        start: 'top top',
-        end: 'bottom bottom',
+        trigger: '.pipeline-section',
+        start: 'top center',
+        end: 'bottom center',
         scrub: true,
         onUpdate: (self) => {
           scrollProgressRef.current = self.progress;
@@ -161,23 +183,23 @@ export default function ShowcasePage() {
         const selector = `#chapter-${chap.id}`;
         ScrollTrigger.create({
           trigger: selector,
-          start: 'top center',
-          end: 'bottom center',
+          start: 'top 55%',
+          end: 'bottom 45%',
           onEnter: () => setActiveChapter(idx),
           onEnterBack: () => setActiveChapter(idx),
         });
+      });
 
-        gsap.from(`${selector} .chapter-card`, {
-          y: 36,
-          opacity: 0,
-          duration: 0.65,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: selector,
-            start: 'top 78%',
-            toggleActions: 'play none none reverse',
-          },
-        });
+      gsap.from('.algo-reveal', {
+        y: 28,
+        opacity: 0,
+        duration: 0.65,
+        stagger: 0.12,
+        ease: 'power3.out',
+        scrollTrigger: {
+          trigger: '.algo-bento-grid',
+          start: 'top 80%',
+        },
       });
     }, rootRef);
 
@@ -188,11 +210,12 @@ export default function ShowcasePage() {
     };
   }, []);
 
-  const scrollToChapter = (id) => {
+  const scrollToChapter = (idx, id) => {
+    setActiveChapter(idx);
     const target = document.getElementById(`chapter-${id}`);
     if (!target) return;
     if (lenisRef.current) {
-      lenisRef.current.scrollTo(target, { offset: -64 });
+      lenisRef.current.scrollTo(target, { offset: -104 });
     } else {
       target.scrollIntoView({ behavior: 'smooth' });
     }
@@ -202,14 +225,6 @@ export default function ShowcasePage() {
 
   return (
     <div ref={rootRef} className="showcase-root">
-      <div className="showcase-canvas-fixed">
-        <Suspense fallback={<div style={{ width: '100%', height: '100%', background: '#07080d' }} />}>
-          <HeroStage3D scrollProgressRef={scrollProgressRef} />
-        </Suspense>
-      </div>
-
-      <div className="showcase-vignette" />
-
       <header className="showcase-nav">
         <div className="showcase-nav-left">
           <Link to="/" className="showcase-brand">
@@ -247,105 +262,188 @@ export default function ShowcasePage() {
         </div>
       </header>
 
-      <aside className="chapter-rail" aria-label="Pipeline chapters">
-        {CHAPTERS.map((chap, idx) => (
-          <button
-            key={chap.id}
-            type="button"
-            className={`rail-btn ${activeChapter === idx ? 'active' : ''}`}
-            onClick={() => scrollToChapter(chap.id)}
-          >
-            <span className="rail-dot" />
-            <span>{chap.num}</span>
-          </button>
-        ))}
-      </aside>
+      {/* Split Hero with Interactive Spline 3D Scene */}
+      <section className="hero-section">
+        <div className="hero-copy-col">
+          <span className="hero-kicker hero-reveal">Empirical tabular synthesis engine</span>
+          <h1 className="hero-headline hero-reveal">
+            Measure synthetic data fidelity before training
+          </h1>
+          <p className="hero-subhead hero-reveal">
+            Generate covariance-faithful tabular data with Gaussian Copula, KDE, and SMOTE-NC,
+            audit distance-to-closest-record privacy, and verify Macro F1 lift on held-out real
+            splits.
+          </p>
 
-      <div className="showcase-content">
-        <section className="showcase-hero">
-          <div className="showcase-hero-col showcase-interactive">
-            <span className="showcase-kicker hero-reveal">
-              Empirical tabular synthesis engine
-            </span>
-            <h1 className="showcase-headline hero-reveal">
-              Measure synthetic data fidelity before training
-            </h1>
-            <p className="showcase-subhead hero-reveal">
-              Generate high-dimensional tabular data with Gaussian Copula, KDE, and SMOTE-NC,
-              audit privacy distance, and validate Macro F1 lift on held-out real splits.
-            </p>
-            <div className="showcase-cta-row hero-reveal">
-              <MagneticButton to="/synthesizer" variant="primary">
-                <span>Open synthesizer lab</span>
-                <ArrowRight size={16} strokeWidth={1.5} />
-              </MagneticButton>
-              <MagneticButton to="/datasets" variant="secondary">
-                <span>Explore datasets</span>
-              </MagneticButton>
+          <div className="hero-metrics-strip hero-reveal">
+            <div>
+              <div className="hero-metric-val">99.9%</div>
+              <div className="hero-metric-lbl">Copula rank match</div>
             </div>
-            <div className="showcase-scroll-cue hero-reveal">
-              <ArrowDown size={14} strokeWidth={1.5} />
-              <span>Scroll to inspect pipeline topology</span>
+            <div>
+              <div className="hero-metric-val">0%</div>
+              <div className="hero-metric-lbl">Exact row leakage</div>
+            </div>
+            <div>
+              <div className="hero-metric-val" style={{ color: 'var(--accent-emerald)' }}>
+                +3.4%
+              </div>
+              <div className="hero-metric-lbl">Held-out Macro F1</div>
             </div>
           </div>
-        </section>
 
-        <div className="showcase-chapters">
-          {CHAPTERS.map((chap) => (
-            <section key={chap.id} id={`chapter-${chap.id}`} className="chapter-section">
-              <TiltCard className="chapter-card showcase-interactive">
-                <div className="chapter-num">{chap.num}</div>
-                <h2 className="chapter-title">{chap.title}</h2>
-                <p className="chapter-desc">{chap.desc}</p>
-                <div className="chapter-metrics">
-                  {chap.metrics.map((m) => (
-                    <div key={m.label}>
-                      <div className="chapter-metric-val">{m.value}</div>
-                      <div className="chapter-metric-label">{m.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </TiltCard>
-            </section>
-          ))}
+          <div className="hero-cta-row hero-reveal">
+            <MagneticButton to="/synthesizer" variant="primary">
+              <span>Open synthesizer lab</span>
+              <ArrowRight size={16} strokeWidth={1.5} />
+            </MagneticButton>
+            <MagneticButton to="/datasets" variant="secondary">
+              <span>Explore datasets</span>
+            </MagneticButton>
+          </div>
         </div>
 
-        <section className="showcase-directory">
-          <div className="showcase-interactive" style={{ marginBottom: '8px' }}>
-            <span className="showcase-kicker">Workbench modules</span>
-            <h2 style={{ fontSize: '28px', fontWeight: 500, marginTop: '6px' }}>
-              Enter the live Atlas workspace
-            </h2>
+        <div className="hero-stage-col">
+          <Suspense fallback={<div style={{ width: '100%', height: '100%', background: '#090b12' }} />}>
+            <HeroSplineStage />
+          </Suspense>
+          <div className="hero-stage-badge">
+            <MousePointerClick size={13} strokeWidth={1.5} color="var(--accent-emerald)" />
+            <span>Interactive Spline 3D — move pointer to engage</span>
           </div>
-          <div className="directory-grid">
-            {WORKBENCH_LINKS.map(({ to, title, meta, desc, icon: Icon }) => (
-              <Link key={to} to={to} className="directory-link showcase-interactive">
-                <TiltCard>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '12px',
-                    }}
-                  >
-                    <Icon size={16} strokeWidth={1.5} color="var(--accent-emerald)" />
-                    <span className="mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {meta}
-                    </span>
+        </div>
+      </section>
+
+      {/* Sticky 2-Column GSAP ScrollTrigger Pipeline */}
+      <section className="pipeline-section">
+        <div className="section-heading-row">
+          <span className="hero-kicker">4-stage verification pipeline</span>
+          <h2 className="section-title">
+            Every synthetic batch is audited as an empirical hypothesis
+          </h2>
+        </div>
+
+        <div className="pipeline-grid">
+          <div className="pipeline-steps-col">
+            {CHAPTERS.map((chap, idx) => (
+              <div
+                key={chap.id}
+                id={`chapter-${chap.id}`}
+                onMouseEnter={() => setActiveChapter(idx)}
+              >
+                <TiltCard className={`chapter-card ${activeChapter === idx ? 'is-active' : ''}`}>
+                  <div className="chapter-num">{chap.num}</div>
+                  <h3 className="chapter-title">{chap.title}</h3>
+                  <p className="chapter-desc">{chap.desc}</p>
+                  <div className="chapter-metrics">
+                    {chap.metrics.map((m) => (
+                      <div key={m.label}>
+                        <div className="chapter-metric-val">{m.value}</div>
+                        <div className="chapter-metric-label">{m.label}</div>
+                      </div>
+                    ))}
                   </div>
-                  <h3 style={{ fontSize: '16px', fontWeight: 500, marginBottom: '6px' }}>
-                    {title}
-                  </h3>
-                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    {desc}
-                  </p>
                 </TiltCard>
-              </Link>
+              </div>
             ))}
           </div>
-        </section>
-      </div>
+
+          <div className="pipeline-sticky-col">
+            <div className="sticky-stage-topbar">
+              <span>{CHAPTERS[activeChapter].num} — Refractive manifold</span>
+              <span style={{ color: 'var(--accent-emerald)' }}>Drag to orbit</span>
+            </div>
+
+            <div className="sticky-stage-canvas">
+              <Suspense
+                fallback={<div style={{ width: '100%', height: '100%', background: '#090b12' }} />}
+              >
+                <RefractiveManifoldStage
+                  activeChapter={activeChapter}
+                  scrollProgressRef={scrollProgressRef}
+                />
+              </Suspense>
+            </div>
+
+            <div className="sticky-stage-tabs">
+              {CHAPTERS.map((chap, idx) => (
+                <button
+                  key={chap.id}
+                  type="button"
+                  className={`stage-tab-btn ${activeChapter === idx ? 'active' : ''}`}
+                  onClick={() => scrollToChapter(idx, chap.id)}
+                >
+                  {chap.num}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive Algorithms Bento */}
+      <section className="showcase-band">
+        <div className="section-heading-row">
+          <span className="hero-kicker">Synthesis engines</span>
+          <h2 className="section-title">Three complementary generative architectures</h2>
+        </div>
+        <div className="algo-bento-grid">
+          {ALGORITHMS.map((algo) => (
+            <div key={algo.name} className="algo-reveal">
+              <TiltCard>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <span style={{ fontSize: '16px', fontWeight: 500 }}>{algo.name}</span>
+                  <span className="algo-tag">{algo.tag}</span>
+                </div>
+                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  {algo.desc}
+                </p>
+                <div className="algo-formula">{algo.formula}</div>
+              </TiltCard>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Workbench Modules Directory */}
+      <section className="showcase-band">
+        <div className="section-heading-row">
+          <span className="hero-kicker">Workbench</span>
+          <h2 className="section-title">Enter the live MongoDB Atlas workspace</h2>
+        </div>
+        <div className="directory-grid">
+          {WORKBENCH_LINKS.map(({ to, title, meta, desc, icon: Icon }) => (
+            <Link key={to} to={to} className="directory-link">
+              <TiltCard>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <Icon size={16} strokeWidth={1.5} color="var(--accent-emerald)" />
+                  <span className="mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    {meta}
+                  </span>
+                </div>
+                <h3 style={{ fontSize: '16px', fontWeight: 500, marginBottom: '6px' }}>{title}</h3>
+                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  {desc}
+                </p>
+              </TiltCard>
+            </Link>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
