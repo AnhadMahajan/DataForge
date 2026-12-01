@@ -1,55 +1,44 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Activity,
-  ArrowRight,
-  Database,
-  FileDown,
-  FlaskConical,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowRight, Database, FileDown, FlaskConical, ShieldCheck } from 'lucide-react';
 import { getAuthToken, getHealth } from '../api/client';
 
 const modules = [
   {
-    title: '01 · Auth & RBAC Security',
-    path: '/auth',
-    tag: 'JWT + BCRYPT',
-    desc: 'Sign in with 1-click evaluator credentials, inspect JWT session state, and manage RBAC roles.',
-    icon: ShieldCheck,
-    color: '#10b981',
-  },
-  {
-    title: '02 · Dataset Ingestion & Profiler',
+    title: 'Datasets & profiler',
     path: '/datasets',
-    tag: 'RFC-4180 + IQR',
-    desc: 'Upload CSV/JSON datasets, inspect automated column typing, missingness, and 20-row previews.',
+    meta: 'CSV / JSON · IQR bounds',
+    desc: 'Ingest tabular files, inspect inferred column types, missingness, and row previews.',
     icon: Database,
-    color: '#06b6d4',
   },
   {
-    title: '03 · Synthesizer & TSTR Lab',
+    title: 'Synthesizer & TSTR lab',
     path: '/synthesizer',
-    tag: 'COPULA / KDE / SMOTE',
-    desc: 'Generate synthetic records, audit KS/Wasserstein/DCR fidelity, and run TSTR benchmarks.',
+    meta: 'Copula · KDE · SMOTE-NC',
+    desc: 'Generate synthetic records, audit KS and DCR privacy, and run TSTR benchmarks.',
     icon: FlaskConical,
-    color: '#f59e0b',
   },
   {
-    title: '04 · Exports & Compliance Audit',
+    title: 'Exports & audit',
     path: '/exports',
-    tag: 'CSV / JSON / SQL DDL',
-    desc: 'Export verified synthetic datasets to RFC-4180 CSV, JSON, or PostgreSQL/MySQL DDL scripts.',
+    meta: 'CSV · JSON · SQL DDL',
+    desc: 'Download RFC-4180 CSV, structured JSON, or PostgreSQL and MySQL import scripts.',
     icon: FileDown,
-    color: '#6366f1',
+  },
+  {
+    title: 'Account & access',
+    path: '/auth',
+    meta: 'JWT · RBAC',
+    desc: 'Sign in with evaluator credentials, inspect session state, and manage roles.',
+    icon: ShieldCheck,
   },
 ];
 
 const PIPELINE_STAGES = [
-  { step: '01 OBSERVE', detail: 'Schema typing, IQR bounds & Need Score' },
-  { step: '02 SYNTHESIZE', detail: 'Gaussian Copula, KDE & SMOTE-NC' },
-  { step: '03 AUDIT & TSTR', detail: 'KS-Test, Wasserstein-1, DCR & Macro F1' },
-  { step: '04 EXPORT', detail: 'CSV, JSON & Relational SQL DDL' },
+  { step: '01 Observe', detail: 'Schema typing and outlier bounds' },
+  { step: '02 Synthesize', detail: 'Copula, KDE, and SMOTE-NC' },
+  { step: '03 Audit', detail: 'KS-test, Wasserstein-1, and DCR' },
+  { step: '04 Benchmark', detail: 'Held-out TSTR Macro F1 lift' },
 ];
 
 export default function HomePage() {
@@ -72,60 +61,81 @@ export default function HomePage() {
   const dbStatus = telemetry?.database?.status || 'connecting';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      <div className="hud-card" style={{ borderColor: 'var(--border-active)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <section
+        className="hud-card"
+        style={{
+          padding: '28px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+        }}
+      >
         <div
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '0.75rem',
+            gap: '12px',
           }}
         >
-          <p className="mono" style={{ fontSize: '0.75rem', color: 'var(--accent-emerald)' }}>
-            [ DATAFORGE MISSION-CONTROL — REACT v2.0 ]
-          </p>
-          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Overview</span>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <span className="telemetry-pill">
-              <Activity size={13} color="#10b981" />
+              <span className={`telemetry-dot ${dbStatus === 'connected' ? '' : 'offline'}`} />
               <span>
-                ATLAS: {dbStatus.toUpperCase()}
-                {dbLatency ? ` (${dbLatency}ms)` : ''}
+                Atlas {dbStatus}
+                {dbLatency ? ` · ${dbLatency}ms` : ''}
               </span>
             </span>
             <span className="telemetry-pill">
-              <span>SESSION: {hasToken ? 'AUTHENTICATED' : 'GUEST / DEMO'}</span>
+              <span>{hasToken ? 'Authenticated' : 'Demo mode'}</span>
             </span>
           </div>
         </div>
 
-        <h1 style={{ fontSize: '1.7rem', marginTop: '0.6rem', marginBottom: '0.5rem' }}>
-          Synthetic Data Intelligence &amp; Generative Synthesis Engine
+        <h1
+          style={{
+            fontSize: '30px',
+            fontWeight: 500,
+            lineHeight: 1.15,
+            letterSpacing: '-0.02em',
+            maxWidth: '680px',
+          }}
+        >
+          Measure synthetic data fidelity before training
         </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6, maxWidth: '780px' }}>
-          Measure before you train. Generate mathematically verified tabular data, audit
-          statistical fidelity and memorization risk, and validate downstream generalization on
-          held-out real splits.
+        <p
+          style={{
+            color: 'var(--text-secondary)',
+            fontSize: '14px',
+            lineHeight: 1.6,
+            maxWidth: '640px',
+          }}
+        >
+          Generate tabular records with Copula, KDE, or SMOTE-NC, audit statistical drift and
+          memorization risk, and verify downstream generalization on held-out real splits.
         </p>
 
-        <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.1rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
           <Link
             to="/synthesizer"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.6rem 1.1rem',
+              gap: '8px',
+              height: '36px',
+              padding: '0 16px',
               borderRadius: '8px',
-              background: '#10b981',
-              color: '#04130d',
-              fontWeight: 600,
-              fontSize: '0.86rem',
+              background: 'var(--text-primary)',
+              color: '#07080d',
+              fontWeight: 500,
+              fontSize: '14px',
             }}
           >
-            <span>Launch Synthesizer Lab</span>
-            <ArrowRight size={15} />
+            <span>Open synthesizer lab</span>
+            <ArrowRight size={16} strokeWidth={1.5} />
           </Link>
           {!hasToken && (
             <Link
@@ -133,65 +143,78 @@ export default function HomePage() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.6rem 1.1rem',
+                gap: '8px',
+                height: '36px',
+                padding: '0 16px',
                 borderRadius: '8px',
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
                 color: 'var(--text-primary)',
-                fontWeight: 600,
-                fontSize: '0.86rem',
+                fontWeight: 500,
+                fontSize: '14px',
               }}
             >
-              <span>1-Click Evaluator Sign In</span>
+              <span>Evaluator sign in</span>
             </Link>
           )}
         </div>
-      </div>
+      </section>
 
-      <div
-        className="hud-grid"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', marginTop: 0 }}
+      <section
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gap: '12px',
+        }}
       >
         {PIPELINE_STAGES.map((stage) => (
-          <div key={stage.step} className="hud-card" style={{ padding: '0.95rem 1.1rem' }}>
-            <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--accent-cyan)' }}>
+          <div
+            key={stage.step}
+            className="hud-card"
+            style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '4px' }}
+          >
+            <div className="mono" style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
               {stage.step}
             </div>
-            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-              {stage.detail}
-            </div>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{stage.detail}</div>
           </div>
         ))}
-      </div>
+      </section>
 
-      <div className="hud-grid" style={{ marginTop: 0 }}>
-        {modules.map(({ title, path, tag, desc, icon: Icon, color }) => (
-          <Link key={path} to={path} className="hud-card" style={{ display: 'block' }}>
+      <section
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gap: '12px',
+        }}
+      >
+        {modules.map(({ title, path, meta, desc, icon: Icon }) => (
+          <Link
+            key={path}
+            to={path}
+            className="hud-card"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              transition: 'border-color 150ms var(--ease-out)',
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Icon size={20} color={color} />
-              <span
-                className="mono"
-                style={{
-                  fontSize: '0.68rem',
-                  color: 'var(--text-secondary)',
-                  background: 'var(--bg-elevated)',
-                  padding: '0.15rem 0.45rem',
-                  borderRadius: '4px',
-                }}
-              >
-                {tag}
+              <Icon size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+              <span className="mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {meta}
               </span>
             </div>
-            <h2 style={{ fontSize: '1.05rem', marginTop: '0.75rem', marginBottom: '0.4rem' }}>
-              {title}
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.5 }}>
-              {desc}
-            </p>
+            <div>
+              <h2 style={{ fontSize: '15px', fontWeight: 500, marginBottom: '4px' }}>{title}</h2>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.5 }}>
+                {desc}
+              </p>
+            </div>
           </Link>
         ))}
-      </div>
+      </section>
     </div>
   );
 }

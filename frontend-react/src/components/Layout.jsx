@@ -12,10 +12,10 @@ import { getHealth } from '../api/client';
 
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/datasets', label: 'Datasets & Profiler', icon: Database },
-  { to: '/synthesizer', label: 'Synthesizer Lab', icon: FlaskConical },
-  { to: '/exports', label: 'Exports & Audit', icon: FileDown },
-  { to: '/auth', label: 'Auth & RBAC', icon: ShieldCheck },
+  { to: '/datasets', label: 'Datasets', icon: Database },
+  { to: '/synthesizer', label: 'Synthesizer lab', icon: FlaskConical },
+  { to: '/exports', label: 'Exports & audit', icon: FileDown },
+  { to: '/auth', label: 'Account', icon: ShieldCheck },
 ];
 
 export default function Layout() {
@@ -46,12 +46,11 @@ export default function Layout() {
     <div className="hud-shell">
       <aside className="hud-sidebar">
         <div className="hud-brand">
-          <Activity size={20} color="#10b981" />
+          <Activity size={16} strokeWidth={1.5} color="var(--accent-emerald)" />
           <span>DataForge</span>
-          <span className="hud-brand-badge">REACT v2</span>
         </div>
 
-        <nav className="hud-nav">
+        <nav className="hud-nav" aria-label="Primary">
           {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -59,29 +58,29 @@ export default function Layout() {
               end={end}
               className={({ isActive }) => `hud-nav-link ${isActive ? 'active' : ''}`}
             >
-              <Icon size={16} />
+              <Icon size={16} strokeWidth={1.5} />
               <span>{label}</span>
             </NavLink>
           ))}
         </nav>
 
-        <div className="telemetry-pill">
+        <div className="telemetry-pill" title="MongoDB Atlas connection status">
           <span className={`telemetry-dot ${isOnline ? '' : 'offline'}`} />
           <span>
             {isOnline
-              ? `ATLAS: ${health.latencyMs ? `${health.latencyMs}ms` : 'ONLINE'}`
-              : `API: ${health.status.toUpperCase()}`}
+              ? `Atlas ${health.latencyMs ? `${health.latencyMs}ms` : 'online'}`
+              : `Atlas ${health.status}`}
           </span>
         </div>
       </aside>
 
       <div className="hud-main">
         <header className="hud-topbar">
-          <span className="mono" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            [ MISSION-CONTROL WORKSPACE ]
+          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            Tabular synthetic data workbench
           </span>
-          <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)' }}>
-            API: data-forge-mocha.vercel.app
+          <span className="mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            data-forge-mocha.vercel.app
           </span>
         </header>
 

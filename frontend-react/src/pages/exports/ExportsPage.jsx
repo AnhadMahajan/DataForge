@@ -105,10 +105,10 @@ export default function ExportsPage() {
     <div className="exports-page">
       <header className="exports-header">
         <div>
-          <p className="exports-kicker">[ MODULE 03 — EXPORTS &amp; AUDIT LOGS ]</p>
-          <h1 className="exports-title">Multi-Format Exporter &amp; Compliance Audit</h1>
+          <p className="exports-kicker">Exports &amp; audit</p>
+          <h1 className="exports-title">Multi-format exporter and compliance audit</h1>
           <p className="exports-subtitle">
-            Export synthetic datasets in RFC-4180 CSV, Structured JSON, or Relational SQL DDL and
+            Export synthetic datasets in RFC-4180 CSV, structured JSON, or relational SQL DDL and
             review compliance events.
           </p>
         </div>

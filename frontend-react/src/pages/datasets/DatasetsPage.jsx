@@ -149,12 +149,12 @@ export default function DatasetsPage() {
     <div className="datasets-page">
       {/* Header Banner */}
       <div className="datasets-header">
-        <span className="datasets-eyebrow">[ MODULE 02 — DATASET INGESTION &amp; PROFILER ]</span>
+        <span className="datasets-eyebrow">Datasets</span>
         <div className="datasets-title-row">
           <div>
-            <h1 className="datasets-title">Datasets &amp; Schema Profiler</h1>
+            <h1 className="datasets-title">Datasets and schema profiler</h1>
             <p className="datasets-subtitle">
-              Ingest raw CSV / JSON data streams, execute automated schema profiling, evaluate data distributions,
+              Ingest raw CSV or JSON data, run automated schema profiling, inspect distributions,
               and preview tabular matrices before synthesis.
             </p>
           </div>

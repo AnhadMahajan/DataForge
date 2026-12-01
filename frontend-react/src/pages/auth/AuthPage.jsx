@@ -72,8 +72,8 @@ export default function AuthPage() {
   return (
     <div className="auth-page">
       <header className="auth-header">
-        <span className="auth-eyebrow">[ MODULE 01 — AUTH &amp; RBAC ]</span>
-        <h1 className="auth-title">Authentication &amp; Access Control</h1>
+        <span className="auth-eyebrow">Account</span>
+        <h1 className="auth-title">Authentication and access control</h1>
         <p className="auth-subtitle">
           JWT bearer authentication and role-based access control for DataForge synthesis pipelines,
           dataset profiling, and compliance audit trails.

@@ -19,12 +19,11 @@
   font-size: 0.75rem;
   letter-spacing: 0.06em;
   color: var(--accent-emerald);
-  text-transform: uppercase;
-}
+  }
 
 .auth-title {
   font-size: 1.55rem;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
@@ -53,7 +52,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 1.5rem;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  box-shadow: none;
 }
 
 .auth-card-accent {
@@ -104,7 +103,7 @@
   color: var(--text-secondary);
   font-size: 0.875rem;
   font-weight: 600;
-  transition: all 0.16s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .auth-tab:hover {
@@ -191,13 +190,13 @@
 .auth-select:focus {
   outline: none;
   border-color: var(--accent-emerald);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+  box-shadow: none;
 }
 
 .auth-input.auth-input-error,
 .auth-select.auth-input-error {
   border-color: var(--accent-rose);
-  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.14);
+  box-shadow: none;
 }
 
 .auth-select option {
@@ -272,7 +271,7 @@
   font-size: 0.875rem;
   font-weight: 600;
   border: 1px solid transparent;
-  transition: all 0.16s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .auth-btn:disabled {
@@ -288,7 +287,7 @@
 
 .auth-btn-primary:hover:not(:disabled) {
   background: #34d399;
-  box-shadow: 0 0 18px rgba(16, 185, 129, 0.32);
+  box-shadow: none;
 }
 
 .auth-btn-secondary {
@@ -329,8 +328,7 @@
   font-size: 0.7rem;
   letter-spacing: 0.05em;
   color: var(--text-muted);
-  text-transform: uppercase;
-}
+  }
 
 .auth-demo-grid {
   display: grid;
@@ -383,22 +381,22 @@
 
 .strength-bar.active.weak {
   background: var(--accent-rose);
-  box-shadow: 0 0 8px rgba(244, 63, 94, 0.45);
+  box-shadow: none;
 }
 
 .strength-bar.active.fair {
   background: var(--accent-amber);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
+  box-shadow: none;
 }
 
 .strength-bar.active.good {
   background: var(--accent-cyan);
-  box-shadow: 0 0 8px rgba(6, 182, 212, 0.4);
+  box-shadow: none;
 }
 
 .strength-bar.active.strong {
   background: var(--accent-emerald);
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.45);
+  box-shadow: none;
 }
 
 .strength-meta {
@@ -411,8 +409,7 @@
 .strength-label {
   font-family: var(--font-mono);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+    letter-spacing: 0.04em;
 }
 
 .strength-label.weak {
@@ -444,8 +441,7 @@
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 0.28rem 0.65rem;
+    padding: 0.28rem 0.65rem;
   border-radius: 999px;
   border: 1px solid transparent;
   white-space: nowrap;
@@ -456,7 +452,7 @@
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 6px currentColor;
+  box-shadow: none;
 }
 
 .role-badge-admin {
@@ -510,12 +506,12 @@
   width: 52px;
   height: 52px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(6, 182, 212, 0.22));
+  background: var(--bg-elevated);
   border: 1px solid rgba(16, 185, 129, 0.4);
   color: var(--accent-emerald);
   font-family: var(--font-mono);
   font-size: 1.15rem;
-  font-weight: 700;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -524,7 +520,7 @@
 
 .profile-name {
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-primary);
 }
 
@@ -555,8 +551,7 @@
   font-family: var(--font-mono);
   font-size: 0.68rem;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+    letter-spacing: 0.05em;
 }
 
 .profile-meta-value {

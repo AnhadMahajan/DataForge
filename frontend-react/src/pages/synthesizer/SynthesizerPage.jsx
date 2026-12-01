@@ -24,13 +24,13 @@ const ALGORITHMS = [
   {
     id: 'copula',
     name: 'Gaussian Copula',
-    tag: 'CHOLESKY',
+    tag: 'Cholesky',
     desc: 'Preserves non-linear marginal distributions and joint covariance structure via empirical rank CDFs.',
   },
   {
     id: 'kde',
     name: 'Multivariate KDE',
-    tag: 'SILVERMAN',
+    tag: 'Silverman',
     desc: 'Non-parametric kernel density estimation for arbitrary multi-modal tabular distributions.',
   },
   {
@@ -188,11 +188,11 @@ export default function SynthesizerPage() {
     <div className="synth-page">
       <header className="synth-header">
         <div>
-          <span className="synth-eyebrow">[ MODULE 04 — SYNTHESIS &amp; TSTR BENCHMARK ]</span>
-          <h1 className="synth-title">Generative Synthesizer &amp; Evaluation Lab</h1>
+          <span className="synth-eyebrow">Synthesizer lab</span>
+          <h1 className="synth-title">Generative synthesis and TSTR benchmark</h1>
           <p className="synth-subtitle">
-            Generate synthetic tabular records, audit statistical fidelity (KS-Test, Wasserstein-1,
-            DCR privacy), and validate downstream generalization with Train-on-Synthetic,
+            Generate synthetic tabular records, audit statistical fidelity (KS-test, Wasserstein-1,
+            DCR privacy), and measure downstream generalization with Train-on-Synthetic,
             Test-on-Real (TSTR).
           </p>
         </div>
@@ -204,8 +204,8 @@ export default function SynthesizerPage() {
             onClick={handleRunFullPipeline}
             disabled={running}
           >
-            {running ? <Loader2 size={16} className="spin" /> : <Play size={16} />}
-            <span>{running ? 'Running Pipeline...' : 'Run Full Synthesis & TSTR'}</span>
+            {running ? <Loader2 size={16} strokeWidth={1.5} /> : <Play size={16} strokeWidth={1.5} />}
+            <span>{running ? 'Running pipeline' : 'Run synthesis and TSTR'}</span>
           </button>
         </div>
       </header>
