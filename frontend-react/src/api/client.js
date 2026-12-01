@@ -1,5 +1,10 @@
+const isLocalDev =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
 const API_BASE =
-  import.meta.env.VITE_API_URL || 'https://data-forge-mocha.vercel.app/api';
+  import.meta.env.VITE_API_URL ||
+  (isLocalDev ? 'https://data-forge-mocha.vercel.app/api' : '/api');
 
 export function getAuthToken() {
   return localStorage.getItem('dataforge_token');
@@ -26,10 +31,20 @@ export async function apiRequest(endpoint, options = {}) {
     headers,
   });
 
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
+  const data = isJson
+    ? await response.json().catch(() => ({}))
+    : await response.text().catch(() => '');
+
   if (!response.ok) {
-    throw new Error(data.message || data.error || `Request failed (${response.status})`);
+    const message =
+      (isJson && (data.message || data.error)) ||
+      (typeof data === 'string' && data.trim()) ||
+      `Request failed (${response.status})`;
+    throw new Error(message);
   }
+
   return data;
 }
 

@@ -4,6 +4,7 @@
  */
 
 import AuditLog from '../models/AuditLog.js';
+import SynthesisJob from '../models/SynthesisJob.js';
 
 /**
  * Escapes a single CSV field value strictly according to RFC-4180 specifications.
@@ -66,8 +67,16 @@ export function buildCsvString(headers, data) {
 /**
  * Helper to normalize dataset input from req.body
  */
-export function normalizeExportPayload(body = {}) {
-  let { headers, data, filename } = body;
+export async function normalizeExportPayload(body = {}) {
+  let { headers, data, filename, jobId } = body;
+
+  if ((!Array.isArray(data) || data.length === 0) && jobId) {
+    const job = await SynthesisJob.findById(jobId).lean();
+    if (job) {
+      headers = headers?.length ? headers : job.headers;
+      data = job.syntheticData?.length ? job.syntheticData : job.resultPreview;
+    }
+  }
 
   // Support array-of-objects input: [{ a: 1, b: 2 }, ...]
   if (Array.isArray(data) && data.length > 0 && !Array.isArray(data[0]) && typeof data[0] === 'object' && data[0] !== null) {
@@ -90,7 +99,7 @@ export function normalizeExportPayload(body = {}) {
  */
 export async function exportCsv(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);
@@ -191,7 +200,7 @@ export function buildJsonPayload(headers, data, options = {}) {
  */
 export async function exportJson(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);
@@ -426,7 +435,7 @@ export function buildSqlDump(headers, data, options = {}) {
  */
 export async function exportSql(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);

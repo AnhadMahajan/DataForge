@@ -28,12 +28,16 @@ export async function registerUser(req, res, next) {
       throw new Error('User already exists with this email address');
     }
 
+    // Whitelist public registration roles to prevent self-assignment of admin privileges
+    const ALLOWED_PUBLIC_ROLES = new Set(['user', 'researcher', 'data_scientist']);
+    const safeRole = ALLOWED_PUBLIC_ROLES.has(role) ? role : 'user';
+
     // Create user in MongoDB (pre-save hook hashes password)
     const user = await User.create({
       name,
       email: email.toLowerCase(),
       password,
-      role: role || 'user',
+      role: safeRole,
       preferences: preferences || {},
     });
 

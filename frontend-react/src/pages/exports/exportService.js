@@ -4,7 +4,7 @@ import { apiRequest } from '../../api/client';
  * Fetch supported export formats and dialect metadata.
  */
 export async function getExportFormats() {
-  return apiRequest('/export/formats');
+  return apiRequest('/export');
 }
 
 /**

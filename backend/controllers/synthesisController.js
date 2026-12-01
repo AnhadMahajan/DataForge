@@ -3,6 +3,7 @@
  * Architecture: MVC Controller Layer (Assigned to: Person 1 / Lead Architect)
  */
 
+import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import { executeSynthesis } from '../services/synthesisEngine.js';
 
@@ -13,16 +14,32 @@ import { executeSynthesis } from '../services/synthesisEngine.js';
  */
 export async function runSynthesis(req, res, next) {
   try {
-    const {
+    let {
       name = 'Synthesis Job',
       datasetId = null,
       headers,
       data,
       algorithm = 'copula',
-      rowCount = 100,
-      params = {},
+      rowCount,
+      sampleCount,
+      params,
+      parameters,
       seed = 42,
     } = req.body;
+
+    rowCount = rowCount ?? sampleCount ?? 100;
+    params = params ?? parameters ?? {};
+
+    if ((!headers || !data) && datasetId) {
+      const ds = await Dataset.findById(datasetId).lean();
+      if (ds) {
+        headers = headers?.length ? headers : ds.headers;
+        data = data?.length ? data : ds.dataMatrix;
+        if (name === 'Synthesis Job' && ds.name) {
+          name = `${ds.name} (${algorithm})`;
+        }
+      }
+    }
 
     if (!headers || !data || !Array.isArray(headers) || !Array.isArray(data)) {
       res.status(400);

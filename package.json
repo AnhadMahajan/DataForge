@@ -4,16 +4,16 @@
   "description": "DataForge — Synthetic Data Intelligence Engine",
   "type": "module",
   "scripts": {
-    "start": "node -e \"import('./backend/server.js'); import('./dev-server.js');\"",
-    "fullstack": "node -e \"import('./backend/server.js'); import('./dev-server.js');\"",
-    "dev": "node dev-server.js",
-    "serve": "node dev-server.js",
-    "frontend": "node dev-server.js",
+    "start": "npm run backend",
+    "fullstack": "node -e \"import('./backend/server.js');\"",
+    "dev": "npm --prefix frontend-react run dev",
+    "serve": "npm --prefix frontend-react run preview",
+    "frontend": "npm --prefix frontend-react run dev",
     "backend": "node backend/server.js",
     "backend:dev": "node --watch backend/server.js",
     "backend:test": "node backend/test-backend.js",
     "backend:seed": "node backend/scripts/seed.js",
-    "build": "echo 'Static assets ready'",
+    "build": "npm --prefix frontend-react run build",
     "test": "node test-suite.js"
   },
   "dependencies": {

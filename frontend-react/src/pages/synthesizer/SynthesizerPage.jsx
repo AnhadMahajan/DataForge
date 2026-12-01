@@ -92,28 +92,36 @@ export default function SynthesizerPage() {
       const synthRes = await runSynthesisJob({
         datasetId,
         algorithm,
-        sampleCount,
-        parameters: {
+        rowCount: sampleCount,
+        params: {
           correlationPreservation,
           noiseVariance,
           kNeighbors,
         },
       });
-      const job = synthRes?.job || synthRes;
-      const activeJobId = job?.id || job?._id || SEEDED_JOB_ID;
+      const job = synthRes?.data || synthRes?.job || synthRes;
+      const activeJobId = job?.jobId || job?.id || job?._id || SEEDED_JOB_ID;
       setJobResult(job);
 
       const [auditRes, tstrRes] = await Promise.all([
-        runFidelityAudit({ datasetId, syntheticJobId: activeJobId }).catch(() => null),
-        runTstrBenchmark({
+        runFidelityAudit({
           datasetId,
           syntheticJobId: activeJobId,
-          taskType: 'classification',
+          headers: job?.headers,
+          syntheticData: job?.syntheticData,
+        }).catch(() => null),
+        runTstrBenchmark({
+          datasetId,
+          synthesisJobId: activeJobId,
+          headers: job?.headers,
+          syntheticData: job?.syntheticData,
         }).catch(() => null),
       ]);
 
-      setAuditResult(auditRes?.audit || auditRes || buildLocalDemoResult(algorithm, sampleCount).audit);
-      setTstrResult(tstrRes?.report || tstrRes || buildLocalDemoResult(algorithm, sampleCount).tstr);
+      const rawAudit = auditRes?.data || auditRes?.audit || auditRes;
+      const rawTstr = tstrRes?.data || tstrRes?.report || tstrRes;
+      setAuditResult(rawAudit || buildLocalDemoResult(algorithm, sampleCount).audit);
+      setTstrResult(rawTstr || buildLocalDemoResult(algorithm, sampleCount).tstr);
       setModeBadge('LIVE_ATLAS');
       setNotice(`Live Atlas synthesis & TSTR benchmark completed (Job ID: ${activeJobId}).`);
     } catch (err) {
@@ -128,13 +136,53 @@ export default function SynthesizerPage() {
     }
   };
 
-  const previewRows = Array.isArray(jobResult?.generatedData)
-    ? jobResult.generatedData.slice(0, 8)
-    : [];
-  const previewCols = previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
+  const rawSynthRows = Array.isArray(jobResult?.preview)
+    ? jobResult.preview
+    : Array.isArray(jobResult?.generatedData)
+      ? jobResult.generatedData
+      : Array.isArray(jobResult?.syntheticData)
+        ? jobResult.syntheticData
+        : [];
+  const previewRows = rawSynthRows.slice(0, 8);
+  const isMatrixRows = previewRows.length > 0 && Array.isArray(previewRows[0]);
+  const previewCols = isMatrixRows
+    ? jobResult?.headers || previewRows[0].map((_, idx) => `col_${idx + 1}`)
+    : previewRows.length > 0
+      ? Object.keys(previewRows[0])
+      : [];
+
+  const ksPassPct =
+    auditResult?.ksPassedFraction != null
+      ? Math.round(auditResult.ksPassedFraction * 100)
+      : auditResult?.overallFidelityScore ?? 92.4;
+  const ksPVal = auditResult?.ksPValueMean ?? auditResult?.ksTest?.pValue ?? 0.74;
+  const wassersteinVal =
+    auditResult?.wassersteinMean ?? auditResult?.wassersteinDistance ?? 0.041;
+  const dcrVal = auditResult?.dcrScore ?? auditResult?.privacy?.dcrScore ?? 0.94;
+  const zeroMemRate =
+    auditResult?.zeroMemorizationRate != null
+      ? `${auditResult.zeroMemorizationRate}% unique`
+      : `Exact matches: ${auditResult?.privacy?.exactMatches ?? 0}`;
+
+  const baseF1 = tstrResult?.baselineF1 ?? tstrResult?.baselineMetrics?.macroF1 ?? 0.684;
+  const baseAcc = tstrResult?.baselineAccuracy ?? tstrResult?.baselineMetrics?.accuracy ?? 0.812;
+  const synthF1 =
+    tstrResult?.syntheticF1 ?? tstrResult?.syntheticTrainedMetrics?.macroF1 ?? 0.718;
+  const synthAcc =
+    tstrResult?.syntheticAccuracy ?? tstrResult?.syntheticTrainedMetrics?.accuracy ?? 0.825;
+  const retentionStr =
+    tstrResult?.tstrRetention != null
+      ? `${tstrResult.tstrRetention}%`
+      : tstrResult?.retentionScore ?? '104.9%';
+  const liftStr =
+    tstrResult?.macroF1Lift != null
+      ? `${tstrResult.macroF1Lift >= 0 ? '+' : ''}${tstrResult.macroF1Lift}`
+      : tstrResult?.f1Delta ?? '+3.4%';
 
   const isRecommended =
-    tstrResult?.verdict === 'AUGMENTATION_RECOMMENDED' || tstrResult?.verdict === 'RECOMMENDED';
+    tstrResult?.verdict === 'AUGMENTATION_RECOMMENDED' ||
+    tstrResult?.verdict === 'RECOMMENDED' ||
+    tstrResult?.verdict === 'PASS_HIGH_UTILITY';
 
   return (
     <div className="synth-page">
@@ -309,36 +357,37 @@ export default function SynthesizerPage() {
                 <div className="synth-panel-title">
                   <span>2. Statistical Fidelity &amp; Privacy Audit</span>
                   <span className="algo-tag">
-                    {jobResult.rowCount || previewRows.length} ROWS · {jobResult.durationMs ?? 40}ms
+                    {jobResult.rowCount || previewRows.length} ROWS ·{' '}
+                    {jobResult.metrics?.executionTimeMs ?? jobResult.durationMs ?? 40}ms
                   </span>
                 </div>
 
                 <div className="metrics-kpi-grid">
                   <div className="kpi-box">
-                    <div className="kpi-label">Fidelity Score</div>
+                    <div className="kpi-label">KS Pass / Fidelity</div>
                     <div className="kpi-value" style={{ color: 'var(--accent-emerald)' }}>
-                      {auditResult?.overallFidelityScore ?? 92.4}%
+                      {ksPassPct}%
                     </div>
                     <div className="kpi-sub">Composite distribution match</div>
                   </div>
                   <div className="kpi-box">
-                    <div className="kpi-label">2-Sample KS (D)</div>
-                    <div className="kpi-value">{auditResult?.ksTest?.averageD ?? 0.082}</div>
-                    <div className="kpi-sub">p-val: {auditResult?.ksTest?.pValue ?? 0.74}</div>
+                    <div className="kpi-label">KS Mean p-Val</div>
+                    <div className="kpi-value">{ksPVal}</div>
+                    <div className="kpi-sub">
+                      {ksPVal >= 0.05 ? 'Distributions align (p ≥ 0.05)' : 'Drift detected'}
+                    </div>
                   </div>
                   <div className="kpi-box">
                     <div className="kpi-label">Wasserstein-1</div>
-                    <div className="kpi-value">{auditResult?.wassersteinDistance ?? 0.041}</div>
+                    <div className="kpi-value">{wassersteinVal}</div>
                     <div className="kpi-sub">Earth Mover&apos;s Distance</div>
                   </div>
                   <div className="kpi-box">
                     <div className="kpi-label">DCR Privacy</div>
                     <div className="kpi-value" style={{ color: 'var(--accent-cyan)' }}>
-                      {auditResult?.privacy?.dcrScore ?? 0.94}
+                      {dcrVal}
                     </div>
-                    <div className="kpi-sub">
-                      Exact matches: {auditResult?.privacy?.exactMatches ?? 0}
-                    </div>
+                    <div className="kpi-sub">{zeroMemRate}</div>
                   </div>
                 </div>
               </section>
@@ -357,8 +406,7 @@ export default function SynthesizerPage() {
                         Empirical Generalization Verdict
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        Retention: {tstrResult?.retentionScore ?? '104.9%'} · F1 Lift:{' '}
-                        {tstrResult?.f1Delta ?? '+3.4%'}
+                        Retention: {retentionStr} · F1 Lift: {liftStr}
                       </div>
                     </div>
                   </div>
@@ -374,19 +422,19 @@ export default function SynthesizerPage() {
                     </div>
                     <div className="tstr-row">
                       <span>Macro F1</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.macroF1 ?? 0.684}</span>
+                      <span className="mono">{baseF1}</span>
                     </div>
                     <div className="tstr-row">
                       <span>Accuracy</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.accuracy ?? 0.812}</span>
+                      <span className="mono">{baseAcc}</span>
                     </div>
                     <div className="tstr-row">
                       <span>Precision</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.precision ?? 0.735}</span>
+                      <span className="mono">{tstrResult?.baselineMetrics?.precision ?? '—'}</span>
                     </div>
                     <div className="tstr-row">
                       <span>Recall</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.recall ?? 0.64}</span>
+                      <span className="mono">{tstrResult?.baselineMetrics?.recall ?? '—'}</span>
                     </div>
                   </div>
 
@@ -400,25 +448,23 @@ export default function SynthesizerPage() {
                     <div className="tstr-row">
                       <span>Macro F1</span>
                       <span className="mono" style={{ color: 'var(--accent-emerald)' }}>
-                        {tstrResult?.syntheticTrainedMetrics?.macroF1 ?? 0.718}
+                        {synthF1}
                       </span>
                     </div>
                     <div className="tstr-row">
                       <span>Accuracy</span>
-                      <span className="mono">
-                        {tstrResult?.syntheticTrainedMetrics?.accuracy ?? 0.825}
-                      </span>
+                      <span className="mono">{synthAcc}</span>
                     </div>
                     <div className="tstr-row">
                       <span>Precision</span>
                       <span className="mono">
-                        {tstrResult?.syntheticTrainedMetrics?.precision ?? 0.742}
+                        {tstrResult?.syntheticTrainedMetrics?.precision ?? '—'}
                       </span>
                     </div>
                     <div className="tstr-row">
                       <span>Recall</span>
                       <span className="mono">
-                        {tstrResult?.syntheticTrainedMetrics?.recall ?? 0.695}
+                        {tstrResult?.syntheticTrainedMetrics?.recall ?? '—'}
                       </span>
                     </div>
                   </div>
@@ -443,8 +489,10 @@ export default function SynthesizerPage() {
                       <tbody>
                         {previewRows.map((row, idx) => (
                           <tr key={idx}>
-                            {previewCols.map((col) => (
-                              <td key={col}>{String(row[col] ?? '')}</td>
+                            {previewCols.map((col, colIdx) => (
+                              <td key={col}>
+                                {String(isMatrixRows ? row[colIdx] ?? '' : row[col] ?? '')}
+                              </td>
                             ))}
                           </tr>
                         ))}

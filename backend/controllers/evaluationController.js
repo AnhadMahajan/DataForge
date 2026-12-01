@@ -3,9 +3,41 @@
  * Architecture: MVC Controller Layer (Assigned to: Person 1 / Lead Architect)
  */
 
+import Dataset from '../models/Dataset.js';
+import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
 import { auditDatasetFidelity } from '../services/fidelityEngine.js';
 import { executeTstrBenchmark } from '../services/tstrEngine.js';
+
+async function resolveEvaluationInputs({
+  datasetId,
+  synthesisJobId,
+  syntheticJobId,
+  headers,
+  realData,
+  syntheticData,
+  targetCol,
+}) {
+  const jobId = synthesisJobId || syntheticJobId;
+  if ((!headers || !realData) && datasetId) {
+    const ds = await Dataset.findById(datasetId).lean();
+    if (ds) {
+      headers = headers?.length ? headers : ds.headers;
+      realData = realData?.length ? realData : ds.dataMatrix;
+    }
+  }
+  if (!syntheticData && jobId) {
+    const job = await SynthesisJob.findById(jobId).lean();
+    if (job) {
+      headers = headers?.length ? headers : job.headers;
+      syntheticData = job.syntheticData?.length ? job.syntheticData : job.resultPreview;
+    }
+  }
+  if (!targetCol && Array.isArray(headers) && headers.length > 0) {
+    targetCol = headers[headers.length - 1];
+  }
+  return { headers, realData, syntheticData, targetCol, jobId };
+}
 
 /**
  * @desc    Run Fidelity & Privacy Audit
@@ -14,7 +46,8 @@ import { executeTstrBenchmark } from '../services/tstrEngine.js';
  */
 export async function runFidelityAudit(req, res, next) {
   try {
-    const { headers, realData, syntheticData } = req.body;
+    const resolved = await resolveEvaluationInputs(req.body);
+    const { headers, realData, syntheticData } = resolved;
 
     if (!headers || !realData || !syntheticData) {
       res.status(400);
@@ -46,15 +79,18 @@ export async function runTstrBenchmark(req, res, next) {
     const {
       title = 'TSTR Evaluation Benchmark',
       datasetId = null,
-      synthesisJobId = null,
-      headers,
-      realData,
-      syntheticData,
-      targetCol,
       modelType = 'decision_tree',
       testSize = 0.25,
       seed = 42,
     } = req.body;
+
+    const {
+      headers,
+      realData,
+      syntheticData,
+      targetCol,
+      jobId: synthesisJobId,
+    } = await resolveEvaluationInputs(req.body);
 
     if (!headers || !realData || !syntheticData || !targetCol) {
       res.status(400);
