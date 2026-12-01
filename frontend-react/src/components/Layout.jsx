@@ -11,7 +11,7 @@ import {
 import { getHealth } from '../api/client';
 
 const navItems = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/', label: '3D Showcase', icon: LayoutDashboard, end: true },
   { to: '/datasets', label: 'Datasets', icon: Database },
   { to: '/synthesizer', label: 'Synthesizer lab', icon: FlaskConical },
   { to: '/exports', label: 'Exports & audit', icon: FileDown },

@@ -1,0 +1,91 @@
+.tilt-card {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(17, 20, 28, 0.78);
+  backdrop-filter: blur(12px);
+  padding: 24px;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 220ms var(--ease-out), border-color 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+  overflow: hidden;
+}
+
+.tilt-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(16, 185, 129, 0.12),
+    transparent 60%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.tilt-card:hover {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(22, 26, 36, 0.88);
+}
+
+.tilt-card:hover::before {
+  opacity: 1;
+}
+
+.tilt-card-inner {
+  transform: translateZ(12px);
+}
+
+.magnetic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  text-decoration: none;
+  will-change: transform;
+  transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
+}
+
+.magnetic-btn-primary {
+  background: var(--text-primary);
+  color: #07080d;
+}
+
+.magnetic-btn-primary:hover {
+  background: #ffffff;
+}
+
+.magnetic-btn-secondary {
+  background: rgba(26, 30, 40, 0.72);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  backdrop-filter: blur(8px);
+}
+
+.magnetic-btn-secondary:hover {
+  border-color: var(--border-active);
+  background: rgba(36, 41, 54, 0.85);
+}
+
+.magnetic-btn:active {
+  transform: scale(0.98) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt-card,
+  .magnetic-btn {
+    transform: none !important;
+    transition: border-color 150ms ease, background-color 150ms ease !important;
+  }
+}

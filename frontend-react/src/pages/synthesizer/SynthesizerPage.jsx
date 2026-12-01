@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -19,6 +19,8 @@ import {
   runTstrBenchmark,
 } from './synthesizerService';
 import './synthesizer.css';
+
+const Manifold3DViewer = lazy(() => import('./Manifold3DViewer'));
 
 const ALGORITHMS = [
   {
@@ -471,11 +473,35 @@ export default function SynthesizerPage() {
                 </div>
               </section>
 
+              <section className="synth-panel">
+                <div className="synth-panel-title">
+                  <span>4. 3D Feature Manifold</span>
+                </div>
+                <Suspense
+                  fallback={
+                    <div
+                      style={{
+                        height: '300px',
+                        background: '#07080d',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    />
+                  }
+                >
+                  <Manifold3DViewer
+                    rows={rawSynthRows}
+                    headers={previewCols}
+                    algorithm={algorithm}
+                  />
+                </Suspense>
+              </section>
+
               {previewRows.length > 0 && (
                 <section className="synth-panel">
                   <div className="synth-panel-title">
-                    <span>4. Generated Synthetic Matrix Preview</span>
-                    <Activity size={16} color="#06b6d4" />
+                    <span>5. Generated Synthetic Matrix Preview</span>
+                    <Activity size={16} strokeWidth={1.5} color="var(--text-secondary)" />
                   </div>
                   <div className="synth-table-wrap">
                     <table className="synth-table">
