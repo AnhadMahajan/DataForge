@@ -31,7 +31,7 @@ export async function runSynthesis(req, res, next) {
     params = params ?? parameters ?? {};
 
     if ((!headers || !data) && datasetId) {
-      const ds = await Dataset.findById(datasetId).lean();
+      const ds = await Dataset.findById(datasetId).select('+dataMatrix').lean();
       if (ds) {
         headers = headers?.length ? headers : ds.headers;
         data = data?.length ? data : ds.dataMatrix;

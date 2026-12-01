@@ -1,6 +1,6 @@
 import { apiRequest } from '../../api/client';
 
-export const SEEDED_DATASET_ID = '6ae09e5b899143a8153192c6';
+export const SEEDED_DATASET_ID = '6ae0f116902544038e8c0c50';
 export const SEEDED_JOB_ID = '6ae0b4789ac1e085b0d6c779';
 
 export async function fetchDatasetsForLab() {

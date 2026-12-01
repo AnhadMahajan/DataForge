@@ -71,7 +71,7 @@ export async function normalizeExportPayload(body = {}) {
   let { headers, data, filename, jobId } = body;
 
   if ((!Array.isArray(data) || data.length === 0) && jobId) {
-    const job = await SynthesisJob.findById(jobId).lean();
+    const job = await SynthesisJob.findById(jobId).select('+syntheticData').lean();
     if (job) {
       headers = headers?.length ? headers : job.headers;
       data = job.syntheticData?.length ? job.syntheticData : job.resultPreview;

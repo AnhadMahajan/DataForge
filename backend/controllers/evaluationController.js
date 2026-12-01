@@ -20,14 +20,14 @@ async function resolveEvaluationInputs({
 }) {
   const jobId = synthesisJobId || syntheticJobId;
   if ((!headers || !realData) && datasetId) {
-    const ds = await Dataset.findById(datasetId).lean();
+    const ds = await Dataset.findById(datasetId).select('+dataMatrix').lean();
     if (ds) {
       headers = headers?.length ? headers : ds.headers;
       realData = realData?.length ? realData : ds.dataMatrix;
     }
   }
   if (!syntheticData && jobId) {
-    const job = await SynthesisJob.findById(jobId).lean();
+    const job = await SynthesisJob.findById(jobId).select('+syntheticData').lean();
     if (job) {
       headers = headers?.length ? headers : job.headers;
       syntheticData = job.syntheticData?.length ? job.syntheticData : job.resultPreview;
