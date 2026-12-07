@@ -26,7 +26,7 @@ const synthesisJobSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Synthesis algorithm is required'],
       enum: {
-        values: ['copula', 'kde', 'smote', 'adasyn', 'gaussian_jitter'],
+        values: ['copula', 'kde', 'smote', 'gaussian_jitter'],
         message: '{VALUE} is not a supported synthesis algorithm',
       },
       default: 'copula',

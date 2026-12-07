@@ -1,21 +1,24 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import './datasets.css';
 import UploadDropzone from './UploadDropzone';
 import DatasetSearchBar from './DatasetSearchBar';
 import DatasetCatalogList from './DatasetCatalogList';
 import ColumnProfilerTable from './ColumnProfilerTable';
 import PreviewRowsTable from './PreviewRowsTable';
+import { getAuthToken } from '../../api/client';
 import {
   listDatasets,
   getDatasetById,
   uploadDataset,
+  importSampleDataset,
   deleteDataset,
 } from './datasetService';
 import {
   FALLBACK_BENCHMARK_DATASET,
   MOCK_DATASETS,
 } from './mockDatasets';
-import { Database, Sparkles, AlertCircle, Info, CheckCircle2 } from 'lucide-react';
+import { Database, Sparkles, AlertCircle, Info, CheckCircle2, Loader2 } from 'lucide-react';
 
 export default function DatasetsPage() {
   const [datasets, setDatasets] = useState([]);
@@ -27,33 +30,40 @@ export default function DatasetsPage() {
   const [uploadSuccess, setUploadSuccess] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isFallbackMode, setIsFallbackMode] = useState(false);
+  const [isImportingSample, setIsImportingSample] = useState(false);
+  const isAuthenticated = Boolean(getAuthToken());
 
   // Load datasets from backend or fallback benchmarks
   const loadDatasets = useCallback(async (query = '') => {
     setIsLoading(true);
+    if (!getAuthToken()) {
+      setIsFallbackMode(true);
+      const filtered = query
+        ? MOCK_DATASETS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase()))
+        : MOCK_DATASETS;
+      setDatasets(filtered);
+      setSelectedDataset((prev) => prev || FALLBACK_BENCHMARK_DATASET);
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const res = await listDatasets(1, 50, query);
       const items = res?.data || [];
 
+      setDatasets(items);
+      setIsFallbackMode(false);
       if (items.length > 0) {
-        setDatasets(items);
-        setIsFallbackMode(false);
-        // If nothing is selected, select the first dataset
         setSelectedDataset((prev) => {
           if (!prev) return items[0];
           const exists = items.find((d) => d._id === prev._id);
           return exists || items[0];
         });
-      } else if (!query) {
-        // Backend connected but has 0 datasets: provide fallback benchmark baseline
-        setDatasets(MOCK_DATASETS);
-        setIsFallbackMode(true);
-        setSelectedDataset(FALLBACK_BENCHMARK_DATASET);
       } else {
-        setDatasets([]);
+        setSelectedDataset(null);
       }
     } catch (err) {
-      console.warn('Dataset API unavailable or unauthenticated, falling back to benchmark data:', err.message);
+      console.warn('Dataset API unavailable or session expired:', err.message);
       setIsFallbackMode(true);
       const filtered = query
         ? MOCK_DATASETS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase()))
@@ -116,6 +126,26 @@ export default function DatasetsPage() {
     }
   };
 
+  const handleImportSample = async () => {
+    setIsImportingSample(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+
+    try {
+      const res = await importSampleDataset();
+      const created = res?.data;
+      setUploadSuccess(`Imported "${created?.name || 'Customer Churn Benchmark'}" into your workspace.`);
+      await loadDatasets();
+      if (created) {
+        setSelectedDataset(created);
+      }
+    } catch (err) {
+      setUploadError(err.message || 'Failed to import sample dataset. Please sign in first.');
+    } finally {
+      setIsImportingSample(false);
+    }
+  };
+
   // Handle dataset deletion
   const handleDeleteDataset = async (id) => {
     if (!id) return;
@@ -162,11 +192,20 @@ export default function DatasetsPage() {
           {isFallbackMode && (
             <div className="telemetry-pill">
               <span className="telemetry-dot offline" />
-              <span>Offline Benchmark Demo Mode</span>
+              <span>{isAuthenticated ? 'Offline Fallback Preview' : 'Sign in to manage personal datasets'}</span>
             </div>
           )}
         </div>
       </div>
+
+      {!isAuthenticated && (
+        <div className="dataset-auth-banner">
+          <Info size={16} />
+          <span>
+            Showing offline sample metadata. <Link to="/auth">Sign in or create an account</Link> to upload files, import sample datasets, and run benchmarks.
+          </span>
+        </div>
+      )}
 
       <div className="library-intake"><section className="intake-upload"><h2>Import a table</h2>
       <UploadDropzone
@@ -187,10 +226,21 @@ export default function DatasetsPage() {
 
       {/* 3. Dataset Catalog Cards Grid */}
       <div>
-        <div className="dataset-catalog-header" style={{ marginBottom: '1rem' }}>
+        <div className="dataset-catalog-header" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             Available Datasets
           </h2>
+          {isAuthenticated && (
+            <button
+              type="button"
+              className="btn-refresh"
+              onClick={handleImportSample}
+              disabled={isImportingSample}
+            >
+              {isImportingSample ? <Loader2 size={14} className="spinner" style={{ animation: 'spin 1s linear infinite' }} /> : <Sparkles size={14} />}
+              <span>{isImportingSample ? 'Importing...' : 'Import Sample Churn Dataset'}</span>
+            </button>
+          )}
         </div>
 
         <DatasetCatalogList

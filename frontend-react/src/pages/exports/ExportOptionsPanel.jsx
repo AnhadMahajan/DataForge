@@ -1,6 +1,7 @@
 export default function ExportOptionsPanel({
   selectedFormat,
   options,
+  jobs = [],
   onChange,
   onExport,
   isExporting,
@@ -8,7 +9,8 @@ export default function ExportOptionsPanel({
   onOpenPreview,
 }) {
   const handleField = (field) => (e) => {
-    onChange({ ...options, [field]: e.target.value });
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    onChange({ ...options, [field]: value });
   };
 
   return (
@@ -21,16 +23,33 @@ export default function ExportOptionsPanel({
     >
       <div className="export-options-grid">
         <div className="export-field">
-          <label htmlFor="export-job-id">Synthesis Job ID</label>
-          <input
-            id="export-job-id"
-            className="export-input"
-            type="text"
-            value={options.jobId}
-            onChange={handleField('jobId')}
-            placeholder="6ae0b4789ac1e085b0d6c779"
-            required
-          />
+          <label htmlFor="export-job-select">Synthesis Job</label>
+          {jobs.length > 0 ? (
+            <select
+              id="export-job-select"
+              className="export-select"
+              value={options.jobId}
+              onChange={handleField('jobId')}
+              required
+            >
+              <option value="">Select a synthesis job</option>
+              {jobs.map((job) => (
+                <option key={job._id} value={job._id}>
+                  {job.name} · {job.algorithm} · {job.rowCount} rows ({job._id.slice(-6)})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id="export-job-select"
+              className="export-input"
+              type="text"
+              value={options.jobId}
+              onChange={handleField('jobId')}
+              placeholder="Run a synthesis job first to get a Job ID"
+              required
+            />
+          )}
         </div>
 
         <div className="export-field">
@@ -78,9 +97,20 @@ export default function ExportOptionsPanel({
         </div>
       </div>
 
+      {selectedFormat === 'sql' && (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.75rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+          <input
+            type="checkbox"
+            checked={Boolean(options.includeDropTable)}
+            onChange={handleField('includeDropTable')}
+          />
+          <span>Include <code>DROP TABLE IF EXISTS</code> statement</span>
+        </label>
+      )}
+
       <div className="export-actions-row">
         <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
-          <button type="submit" className="export-btn-primary" disabled={isExporting}>
+          <button type="submit" className="export-btn-primary" disabled={isExporting || !options.jobId}>
             {isExporting ? 'Generating Export...' : `Generate ${selectedFormat.toUpperCase()} Export`}
           </button>
 

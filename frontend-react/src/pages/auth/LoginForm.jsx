@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Eye,
   EyeOff,
   Loader2,
   Lock,
-  LogIn,
   Mail,
 } from 'lucide-react';
 import { loginUser } from './authService';
@@ -20,7 +20,7 @@ function validateLoginFields(email, password) {
   if (!trimmedEmail) {
     errors.email = 'Email address is required.';
   } else if (!EMAIL_REGEX.test(trimmedEmail)) {
-    errors.email = 'Please enter a valid email address (e.g. operator@dataforge.ai).';
+    errors.email = 'Please enter a valid email address (e.g. you@example.com).';
   }
 
   if (!password) {
@@ -32,7 +32,7 @@ function validateLoginFields(email, password) {
   return errors;
 }
 
-export default function LoginForm({ onSuccess }) {
+export default function LoginForm({ onSuccess, onSwitchToSignup }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -107,7 +107,7 @@ export default function LoginForm({ onSuccess }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="login-email">
           <span>Email Address</span>
-          <span className="auth-label-hint">JWT IDENTITY</span>
+          <span className="auth-label-hint">IDENTITY</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -117,7 +117,7 @@ export default function LoginForm({ onSuccess }) {
             id="login-email"
             type="email"
             className={`auth-input has-icon ${fieldErrors.email ? 'auth-input-error' : ''}`}
-            placeholder="operator@dataforge.ai"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => handleEmailChange(e.target.value)}
             onBlur={() => handleBlur('email')}
@@ -177,20 +177,28 @@ export default function LoginForm({ onSuccess }) {
         )}
       </div>
 
-      <button type="submit" className="auth-btn auth-btn-primary" disabled={loading}>
+      <button type="submit" className="auth-btn auth-btn-primary auth-submit-cta" disabled={loading}>
         {loading ? (
           <>
             <Loader2 size={16} className="auth-spinner" />
-            <span>Authenticating...</span>
+            <span>Opening session...</span>
           </>
         ) : (
           <>
-            <LogIn size={16} />
-            <span>Sign In to Workspace</span>
+            <span>Enter Studio</span>
+            <ArrowRight size={16} className="auth-cta-arrow" />
           </>
         )}
       </button>
 
+      {onSwitchToSignup && (
+        <p className="auth-switch-footer">
+          New to DataForge?{' '}
+          <button type="button" className="auth-inline-link" onClick={onSwitchToSignup}>
+            Create an account
+          </button>
+        </p>
+      )}
     </form>
   );
 }

@@ -33,6 +33,16 @@ const columnProfileSchema = new mongoose.Schema(
     mean: { type: Number, default: null },
     std: { type: Number, default: null },
     skewness: { type: Number, default: null },
+    iqr: {
+      type: {
+        _id: false,
+        q1: { type: Number, default: null },
+        q3: { type: Number, default: null },
+        lowerBound: { type: Number, default: null },
+        upperBound: { type: Number, default: null },
+      },
+      default: null,
+    },
     classBalance: {
       // Ordered category frequencies — categorical columns only (null otherwise).
       // Stored as an array (not a label-keyed object) so labels containing '.' or '$' are safe.
@@ -81,6 +91,11 @@ const datasetSchema = new mongoose.Schema(
     headers: {
       type: [String],
       required: [true, 'Column headers are required'],
+    },
+    targetColumn: {
+      type: String,
+      default: null,
+      trim: true,
     },
     columns: {
       type: [columnProfileSchema],

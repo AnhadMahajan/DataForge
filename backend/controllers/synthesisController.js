@@ -1,3 +1,4 @@
+import AuditLog from '../models/AuditLog.js';
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import { executeSynthesis } from '../services/synthesisEngine.js';
@@ -57,6 +58,12 @@ export async function runSynthesis(req, res, next) {
       resultPreview: result.syntheticData.slice(0, 20),
       syntheticData: result.syntheticData,
       createdBy: req.user._id
+    });
+    await AuditLog.record({
+      req,
+      action: 'SYNTHESIS_RUN',
+      resourceId: String(job._id),
+      details: { algorithm, rowCount: result.rowCount, datasetId: datasetId || null }
     });
     res.status(201).json({
       success: true,

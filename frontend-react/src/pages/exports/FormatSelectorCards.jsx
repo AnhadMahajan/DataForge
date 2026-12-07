@@ -18,7 +18,7 @@ const EXPORT_FORMATS = [
     badge: 'SQL DDL',
     title: 'Relational SQL DDL',
     description:
-      'CREATE TABLE schema plus batched INSERT statements for PostgreSQL, MySQL, or SQLite.',
+      'PostgreSQL CREATE TABLE schema plus batched INSERT statements.',
   },
 ];
 

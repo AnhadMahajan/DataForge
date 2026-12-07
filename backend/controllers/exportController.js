@@ -508,7 +508,45 @@ export async function exportSql(req, res, next) {
   }
 }
 
+/**
+ * @desc    List owner-scoped compliance audit logs
+ * @route   GET /api/export/logs
+ * @access  Authenticated
+ */
+export async function getAuditLogs(req, res, next) {
+  try {
+    if (!req.user?._id) {
+      throw inputError('Authentication required', 401);
+    }
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+    const logs = await AuditLog.find({ user: req.user._id })
+      .sort({ timestamp: -1 })
+      .limit(limit)
+      .lean();
+
+    const actor = req.user.email || req.user.name || String(req.user._id);
+    const formatted = logs.map((entry) => ({
+      id: String(entry._id),
+      action: entry.action,
+      actor,
+      resource: entry.resourceId || 'workspace',
+      timestamp: entry.timestamp ? new Date(entry.timestamp).toISOString() : '',
+      status: entry.status === 'SUCCESS' ? 'VERIFIED' : entry.status,
+      details: entry.details || {},
+    }));
+
+    return res.status(200).json({
+      success: true,
+      count: formatted.length,
+      data: formatted,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export default {
+  getAuditLogs,
   exportCsv,
   exportJson,
   exportSql,

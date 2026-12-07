@@ -29,7 +29,7 @@ const evaluationReportSchema = new mongoose.Schema(
     },
     modelType: {
       type: String,
-      enum: ['decision_tree', 'random_forest', 'knn', 'logistic_regression'],
+      enum: ['knn'],
       default: 'knn',
     },
     fidelity: mongoose.Schema.Types.Mixed,

@@ -8,6 +8,20 @@ export async function getExportFormats() {
 }
 
 /**
+ * Fetch owner-scoped synthesis jobs available to export.
+ */
+export async function listExportableJobs(limit = 50) {
+  return apiRequest(`/synthesis/jobs?page=1&limit=${limit}`);
+}
+
+/**
+ * Fetch owner-scoped compliance audit logs.
+ */
+export async function getAuditLogs(limit = 50) {
+  return apiRequest(`/export/logs?limit=${limit}`);
+}
+
+/**
  * Export synthetic dataset as RFC-4180 CSV.
  * @param {Object} payload - { jobId, filename, delimiter }
  */
@@ -30,8 +44,8 @@ export async function exportJson(payload) {
 }
 
 /**
- * Export synthetic dataset as relational SQL DDL + INSERT statements.
- * @param {Object} payload - { jobId, tableName, dialect, filename }
+ * Export synthetic dataset as PostgreSQL DDL + INSERT statements.
+ * @param {Object} payload - { jobId, tableName, dialect, filename, includeDropTable }
  */
 export async function exportSql(payload) {
   return apiRequest('/export/sql', {

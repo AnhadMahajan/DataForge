@@ -6,6 +6,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import os from 'os';
+import { jwtSecret } from '../config/security.js';
 
 const router = express.Router();
 
@@ -61,15 +62,26 @@ router.get('/', async (req, res) => {
     }
   }
 
+  let jwtConfigured = false;
+  try {
+    jwtSecret();
+    jwtConfigured = true;
+  } catch {
+    jwtConfigured = false;
+  }
+
   const uptimeSec = Math.floor(process.uptime());
   const mem = process.memoryUsage();
 
   const telemetry = {
     status: 'online',
     service: 'DataForge Express & MongoDB Engine',
-    version: '2.0.0',
+    version: '2.1.0',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
+    security: {
+      jwtConfigured,
+    },
     database: {
       status: isDbConnected ? 'connected' : 'disconnected / standby',
       readyState: MONGO_STATES[mongoose.connection.readyState] || 'unknown',

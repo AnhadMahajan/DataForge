@@ -11,7 +11,7 @@ import authRoutes from './routes/authRoutes.js';
 import datasetRoutes from './routes/datasetRoutes.js';
 import synthesisRoutes from './routes/synthesisRoutes.js';
 import evaluationRoutes from './routes/evaluationRoutes.js';
-import exportRoutes from './routes/exportRoutes.js';
+import exportRoutes, { getExportMetadata } from './routes/exportRoutes.js';
 import { runSynthesis } from './controllers/synthesisController.js';
 import { runFidelityAudit, runTstrBenchmark } from './controllers/evaluationController.js';
 
@@ -19,9 +19,8 @@ import { runFidelityAudit, runTstrBenchmark } from './controllers/evaluationCont
 export function createApp({
   connect = async () => true
 } = {}) {
-  jwtSecret();
   const app = express();
-  const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? (process.env.VERCEL ? 1 : 0));
   if (Number.isInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops);
   app.use(helmet());
   app.use(cors({
@@ -59,6 +58,14 @@ export function createApp({
       next(error);
     }
   };
+  const requireJwtConfig = (_req, _res, next) => {
+    try {
+      jwtSecret();
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
   const authenticatedDatabase = (req, res, next) => {
     // Reject anonymous calls before opening a database connection.
     if (!req.headers.authorization?.startsWith('Bearer ')) return protect(req, res, next);
@@ -71,7 +78,7 @@ export function createApp({
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { message: 'Too many requests; retry shortly' }
-  }), database, authRoutes);
+  }), requireJwtConfig, database, authRoutes);
   const computeLimiter = rateLimit({
     windowMs: 60000,
     limit: 15,
@@ -101,6 +108,7 @@ export function createApp({
   app.use('/api/datasets', authenticatedDatabase, datasetRoutes);
   app.use('/api/synthesis', synthesisRoutes);
   app.use('/api/evaluation', evaluationRoutes);
+  app.get('/api/export', getExportMetadata);
   app.use('/api/export', authenticatedDatabase, exportRoutes);
   app.post('/api/synthesize', runSynthesis);
   app.post('/api/audit', runFidelityAudit);

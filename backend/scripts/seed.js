@@ -43,10 +43,9 @@ async function seed() {
     const admin = await User.findOneAndUpdate(
       { email: 'fixture-owner@example.test' },
       {
-        name: 'Lead Data Architect',
+        name: 'Fixture Owner',
         email: 'fixture-owner@example.test',
         password: adminPasswordHash,
-        role: 'user',
       },
       { upsert: true, new: true }
     );
@@ -54,15 +53,14 @@ async function seed() {
     const researcher = await User.findOneAndUpdate(
       { email: 'fixture-researcher@example.test' },
       {
-        name: 'Senior ML Researcher',
+        name: 'Fixture Collaborator',
         email: 'fixture-researcher@example.test',
         password: researcherPasswordHash,
-        role: 'user',
       },
       { upsert: true, new: true }
     );
-    console.log(`✓ Admin: fixture-owner@example.test (Role: ${admin.role})`);
-    console.log(`✓ Researcher: fixture-researcher@example.test (Role: ${researcher.role})`);
+    console.log('✓ Seeded fixture owner: fixture-owner@example.test');
+    console.log('✓ Seeded fixture collaborator: fixture-researcher@example.test');
 
     // 2. Seed Customer Churn Benchmark Dataset
     console.log('\n2️⃣ Seeding Benchmark Datasets...');

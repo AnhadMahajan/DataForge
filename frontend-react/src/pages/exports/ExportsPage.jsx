@@ -1,6 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import './exports.css';
-import { getExportFormats, exportCsv, exportJson, exportSql } from './exportService';
+import { getAuthToken } from '../../api/client';
+import {
+  getAuditLogs,
+  getExportFormats,
+  listExportableJobs,
+  exportCsv,
+  exportJson,
+  exportSql,
+} from './exportService';
 import { triggerBlobDownload } from './downloadHelper';
 import ExportStatsBar from './ExportStatsBar';
 import FormatSelectorCards from './FormatSelectorCards';
@@ -13,11 +22,18 @@ const DEFAULT_OPTIONS = {
   targetName: 'synthetic_records',
   dialect: 'postgresql',
   delimiter: ',',
+  includeDropTable: false,
 };
 
 export default function ExportsPage() {
+  const [searchParams] = useSearchParams();
+  const initialJobId = searchParams.get('jobId') || '';
+  const isAuthenticated = Boolean(getAuthToken());
+
   const [selectedFormat, setSelectedFormat] = useState('csv');
-  const [options, setOptions] = useState(DEFAULT_OPTIONS);
+  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, jobId: initialJobId });
+  const [jobs, setJobs] = useState([]);
+  const [logs, setLogs] = useState([]);
   const [formatStats, setFormatStats] = useState({ formatCount: 3, dialectCount: 1 });
   const [isExporting, setIsExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
@@ -29,6 +45,27 @@ export default function ExportsPage() {
     mimeType: 'text/plain;charset=utf-8',
   });
 
+  const refreshLogsAndJobs = useCallback(async () => {
+    if (!getAuthToken()) return;
+    const [jobsRes, logsRes] = await Promise.allSettled([
+      listExportableJobs(50),
+      getAuditLogs(50),
+    ]);
+
+    if (jobsRes.status === 'fulfilled') {
+      const list = Array.isArray(jobsRes.value?.data) ? jobsRes.value.data : [];
+      setJobs(list);
+      setOptions((prev) => {
+        if (prev.jobId) return prev;
+        return list.length > 0 ? { ...prev, jobId: list[0]._id } : prev;
+      });
+    }
+
+    if (logsRes.status === 'fulfilled') {
+      setLogs(Array.isArray(logsRes.value?.data) ? logsRes.value.data : []);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     getExportFormats()
@@ -39,18 +76,23 @@ export default function ExportsPage() {
         setFormatStats({ formatCount: formats, dialectCount: dialects });
       })
       .catch(() => {
-        // Keep default stats when offline or unauthenticated
+        // Keep default stats when offline
       });
+    refreshLogsAndJobs();
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshLogsAndJobs]);
 
   const handleExport = async () => {
     setIsExporting(true);
     setStatusMessage(null);
 
     try {
+      if (!getAuthToken()) {
+        throw new Error('Please sign in first to export jobs and view audit logs.');
+      }
+
       if (selectedFormat === 'csv') {
         const res = await exportCsv({
           jobId: options.jobId,
@@ -79,6 +121,7 @@ export default function ExportsPage() {
           jobId: options.jobId,
           tableName: options.targetName,
           dialect: options.dialect,
+          includeDropTable: Boolean(options.includeDropTable),
           filename: `${options.targetName}.sql`,
         });
         const sqlText = typeof res === 'string' ? res : res.sql || res.ddl || JSON.stringify(res, null, 2);
@@ -91,6 +134,8 @@ export default function ExportsPage() {
         });
         setStatusMessage({ type: 'success', text: `SQL DDL (${options.dialect}) generated.` });
       }
+
+      await refreshLogsAndJobs();
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -108,7 +153,7 @@ export default function ExportsPage() {
           <p className="exports-kicker">Exports &amp; audit</p>
           <h1 className="exports-title">Export desk</h1>
           <p className="exports-subtitle">
-            Export synthetic datasets in RFC-4180 CSV, structured JSON, or relational SQL DDL and
+            Export synthetic datasets in RFC-4180 CSV, structured JSON, or PostgreSQL DDL and
             review compliance events.
           </p>
         </div>
@@ -118,24 +163,36 @@ export default function ExportsPage() {
         />
       </header>
 
-      <div className="delivery-layout"><section><h2>File format</h2>
-      <FormatSelectorCards
-        selectedFormat={selectedFormat}
-        onSelectFormat={setSelectedFormat}
-      />
+      {!isAuthenticated && (
+        <div className="export-status-banner">
+          <Link to="/auth" style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>Sign in</Link>{' '}
+          to select your synthesis jobs, download exports, and view your compliance audit trail.
+        </div>
+      )}
 
-      </section><section><h2>Delivery settings</h2>
-      <ExportOptionsPanel
-        selectedFormat={selectedFormat}
-        options={options}
-        onChange={setOptions}
-        onExport={handleExport}
-        isExporting={isExporting}
-        hasPreview={Boolean(previewState.content)}
-        onOpenPreview={() => setPreviewState((prev) => ({ ...prev, isOpen: true }))}
-      />
+      <div className="delivery-layout">
+        <section>
+          <h2>File format</h2>
+          <FormatSelectorCards
+            selectedFormat={selectedFormat}
+            onSelectFormat={setSelectedFormat}
+          />
+        </section>
+        <section>
+          <h2>Delivery settings</h2>
+          <ExportOptionsPanel
+            selectedFormat={selectedFormat}
+            options={options}
+            jobs={jobs}
+            onChange={setOptions}
+            onExport={handleExport}
+            isExporting={isExporting}
+            hasPreview={Boolean(previewState.content)}
+            onOpenPreview={() => setPreviewState((prev) => ({ ...prev, isOpen: true }))}
+          />
+        </section>
+      </div>
 
-      </section></div>
       {statusMessage && (
         <div
           className={`export-status-banner ${
@@ -148,7 +205,7 @@ export default function ExportsPage() {
         </div>
       )}
 
-      <AuditLogTable />
+      <AuditLogTable logs={logs} />
 
       <CodePreviewModal
         isOpen={previewState.isOpen}

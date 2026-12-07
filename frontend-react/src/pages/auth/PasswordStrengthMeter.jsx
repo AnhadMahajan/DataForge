@@ -3,7 +3,7 @@ const STRENGTH_LEVELS = [
   { key: 'weak', label: 'Weak', hint: 'Too short or simple — add uppercase, numbers & symbols' },
   { key: 'fair', label: 'Fair', hint: 'Add numbers or symbols to strengthen credentials' },
   { key: 'good', label: 'Good', hint: 'Strong baseline — add a special symbol for maximum score' },
-  { key: 'strong', label: 'Strong', hint: 'Meets Obsidian security standard' },
+  { key: 'strong', label: 'Strong', hint: 'Meets studio security standard' },
 ];
 
 export function evaluatePasswordStrength(password = '') {

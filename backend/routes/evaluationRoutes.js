@@ -9,6 +9,7 @@ import {
   runTstrBenchmark,
   getEvaluationReports,
   getEvaluationReportById,
+  deleteEvaluationReport,
 } from '../controllers/evaluationController.js';
 
 const router = express.Router();
@@ -16,6 +17,6 @@ const router = express.Router();
 router.route('/audit').post(runFidelityAudit);
 router.route('/tstr').post(runTstrBenchmark);
 router.route('/reports').get(getEvaluationReports);
-router.route('/reports/:id').get(getEvaluationReportById);
+router.route('/reports/:id').get(getEvaluationReportById).delete(deleteEvaluationReport);
 
 export default router;

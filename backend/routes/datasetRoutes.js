@@ -7,6 +7,7 @@ import express from 'express';
 import upload, { handleUploadErrors } from '../middlewares/uploadMiddleware.js';
 import {
   uploadDataset,
+  importSampleDataset,
   getDatasets,
   getDatasetById,
   deleteDataset,
@@ -16,6 +17,7 @@ const router = express.Router();
 
 // Upload CSV / JSON dataset and perform automated schema profiling
 router.post('/upload', upload.single('file'), handleUploadErrors, uploadDataset);
+router.post('/sample', importSampleDataset);
 
 // Paginated dataset listing (metadata & profile summaries)
 router.route('/')

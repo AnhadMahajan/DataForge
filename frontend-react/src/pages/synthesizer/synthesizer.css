@@ -340,3 +340,42 @@
   align-items: center;
   gap: 8px;
 }
+
+.synth-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.synth-mode-btn {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-obsidian);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.synth-mode-btn.active {
+  border-color: var(--accent-emerald);
+  color: var(--text-primary);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.synth-inline-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.confusion-block {
+  margin-top: 8px;
+}
+
+.cm-diag {
+  color: var(--accent-emerald) !important;
+  font-weight: 600;
+}

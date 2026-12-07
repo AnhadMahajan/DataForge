@@ -1,6 +1,6 @@
 /**
- * DataForge — User Model & RBAC Schema
- * Architecture: MVC Model Layer (Assigned to: Person 2 / Auth & Security)
+ * DataForge — User Model
+ * Architecture: MVC Model Layer
  */
 
 import mongoose from 'mongoose';
@@ -29,14 +29,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Please provide a password'],
       minlength: [6, 'Password must be at least 6 characters'],
-    },
-    role: {
-      type: String,
-      enum: {
-        values: ['user', 'researcher', 'data_scientist', 'admin'],
-        message: '{VALUE} is not a valid role',
-      },
-      default: 'user',
     },
     preferences: {
       type: Object,

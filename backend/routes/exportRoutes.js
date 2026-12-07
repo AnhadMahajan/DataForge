@@ -1,10 +1,11 @@
 /**
  * DataForge — Data Export Routes
- * Architecture: MVC Route Layer (Assigned to: Person 4 / Export, Audit & Telemetry)
+ * Architecture: MVC Route Layer
  */
 
 import express from 'express';
 import {
+  getAuditLogs,
   exportCsv,
   exportJson,
   exportSql,
@@ -12,15 +13,10 @@ import {
 
 const router = express.Router();
 
-/**
- * @route   GET /api/export
- * @desc    Get export capabilities and endpoint specifications
- * @access  Public
- */
-router.get('/', (req, res) => {
+export function getExportMetadata(_req, res) {
   res.status(200).json({
     service: 'DataForge Multi-Format Export Engine',
-    version: '2.0.0',
+    version: '2.1.0',
     dialects: ['postgresql'],
     formats: [
       {
@@ -43,33 +39,18 @@ router.get('/', (req, res) => {
         format: 'sql',
         endpoint: '/api/export/sql',
         method: 'POST',
-        specification: 'ANSI/ISO SQL DDL + Batch DML',
+        specification: 'PostgreSQL DDL + Batch DML',
         contentType: 'application/sql; charset=utf-8',
-        description: 'Generates CREATE TABLE schema inference and multi-row INSERT INTO relational database import scripts.',
+        description: 'Generates CREATE TABLE schema inference and multi-row INSERT INTO PostgreSQL import scripts.',
       },
     ],
   });
-});
+}
 
-/**
- * @route   POST /api/export/csv
- * @desc    Export dataset to RFC-4180 compliant CSV
- * @access  Public / Authenticated
- */
+router.get('/', getExportMetadata);
+router.get('/logs', getAuditLogs);
 router.post('/csv', exportCsv);
-
-/**
- * @route   POST /api/export/json
- * @desc    Export dataset to structured JSON download
- * @access  Public / Authenticated
- */
 router.post('/json', exportJson);
-
-/**
- * @route   POST /api/export/sql
- * @desc    Export dataset to relational SQL DDL & batch INSERT script
- * @access  Public / Authenticated
- */
 router.post('/sql', exportSql);
 
 export default router;

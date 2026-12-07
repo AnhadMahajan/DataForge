@@ -1,9 +1,10 @@
+import AuditLog from '../models/AuditLog.js';
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
 import { auditDatasetFidelity } from '../services/fidelityEngine.js';
 import { executeTstrBenchmark } from '../services/tstrEngine.js';
-import { ownedResource, ownerFilter } from '../utils/ownedResource.js';
+import { ownedId, ownedResource, ownerFilter } from '../utils/ownedResource.js';
 import { inputError } from '../services/inputValidation.js';
 export async function resolveEvaluationInputs(body, user) {
   let {
@@ -36,9 +37,16 @@ export async function resolveEvaluationInputs(body, user) {
 }
 export async function runFidelityAudit(req, res, next) {
   try {
+    const audit = await auditDatasetFidelity(await resolveEvaluationInputs(req.body, req.user));
+    await AuditLog.record({
+      req,
+      action: 'EVALUATION_AUDIT',
+      resourceId: req.body.synthesisJobId ?? req.body.syntheticJobId ?? req.body.datasetId ?? 'inline',
+      details: { ksEvaluatedColumns: audit.ksEvaluatedColumns, exactDuplicateCount: audit.exactDuplicateCount }
+    });
     res.json({
       success: true,
-      data: await auditDatasetFidelity(await resolveEvaluationInputs(req.body, req.user))
+      data: audit
     });
   } catch (error) {
     next(error);
@@ -89,18 +97,30 @@ export async function runTstrBenchmark(req, res, next) {
       resultPreview: generated.syntheticData.slice(0, 20),
       createdBy: req.user._id
     });
-    const report = await EvaluationReport.create({
-      title: req.body.title ?? 'Exploratory holdout benchmark',
-      datasetId: req.body.datasetId,
-      synthesisJobId: job._id,
-      targetColumn: req.body.targetCol,
-      modelType: 'knn',
-      fidelity,
-      tstrBenchmark: tstr,
-      runs: 1,
-      trainTestSplit: 1 - tstr.actualTestFraction,
-      provenance: tstr.provenance,
-      createdBy: req.user._id
+    let report;
+    try {
+      report = await EvaluationReport.create({
+        title: req.body.title ?? 'Exploratory holdout benchmark',
+        datasetId: req.body.datasetId,
+        synthesisJobId: job._id,
+        targetColumn: req.body.targetCol,
+        modelType: 'knn',
+        fidelity,
+        tstrBenchmark: tstr,
+        runs: 1,
+        trainTestSplit: 1 - tstr.actualTestFraction,
+        provenance: tstr.provenance,
+        createdBy: req.user._id
+      });
+    } catch (reportErr) {
+      await SynthesisJob.deleteOne({ _id: job._id, createdBy: req.user._id }).catch(() => {});
+      throw reportErr;
+    }
+    await AuditLog.record({
+      req,
+      action: 'TSTR_BENCHMARK',
+      resourceId: String(report._id),
+      details: { jobId: String(job._id), algorithm: generated.algorithm, benchmarkMode: tstr.benchmarkMode }
     });
     res.json({
       success: true,
@@ -145,6 +165,18 @@ export async function getEvaluationReportById(req, res, next) {
     res.json({
       success: true,
       data: reportWithValidity(await ownedResource(EvaluationReport, req.params.id, req.user))
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+export async function deleteEvaluationReport(req, res, next) {
+  try {
+    const result = await EvaluationReport.deleteOne(ownedId(req.params.id, req.user));
+    if (!result.deletedCount) throw inputError('Resource not found', 404);
+    res.json({
+      success: true,
+      message: 'Evaluation report removed'
     });
   } catch (error) {
     next(error);

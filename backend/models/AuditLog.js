@@ -85,7 +85,7 @@ auditLogSchema.index({ resourceId: 1, timestamp: -1 });
  */
 auditLogSchema.statics.record = async function (params = {}) {
   try {
-    if (mongoose.connection.readyState !== 1) {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
       return null;
     }
 

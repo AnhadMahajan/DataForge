@@ -7,6 +7,7 @@ import { validateMatrix } from '../services/inputValidation.js';
 
 import path from 'path';
 import mongoose from 'mongoose';
+import AuditLog from '../models/AuditLog.js';
 import Dataset from '../models/Dataset.js';
 import { profileRawData, coerceRows } from '../services/profilingService.js';
 import { connectDB } from '../config/db.js';
@@ -293,6 +294,8 @@ export async function uploadDataset(req, res, next) {
     const originalName = req.file.originalname;
     const requestedName = String(req.body?.name ?? '').trim();
     const name = (requestedName || path.parse(originalName).name.trim() || 'Untitled Dataset').slice(0, 120);
+    const requestedTarget = typeof req.body?.targetColumn === 'string' ? req.body.targetColumn.trim() : '';
+    const targetColumn = requestedTarget && headers.includes(requestedTarget) ? requestedTarget : null;
 
     const dataset = await Dataset.create({
       name,
@@ -301,9 +304,17 @@ export async function uploadDataset(req, res, next) {
       rowCount: profile.rowCount,
       columnCount: profile.columnCount,
       headers,
+      targetColumn,
       columns: profile.columns,
       dataMatrix: typedRows,
-      createdBy: req.user?._id || null,
+      createdBy: req.user._id,
+    });
+
+    await AuditLog.record({
+      req,
+      action: 'DATASET_UPLOAD',
+      resourceId: String(dataset._id),
+      details: { name: dataset.name, rowCount: dataset.rowCount, columnCount: dataset.columnCount },
     });
 
     res.status(201).json({
@@ -316,6 +327,7 @@ export async function uploadDataset(req, res, next) {
         rowCount: dataset.rowCount,
         columnCount: dataset.columnCount,
         headers: dataset.headers,
+        targetColumn: dataset.targetColumn,
         columns: dataset.columns,
         summary: profile.summary,
         preview: typedRows.slice(0, PREVIEW_ROWS),
@@ -442,6 +454,13 @@ export async function deleteDataset(req, res, next) {
 
     await Dataset.deleteOne(ownedId(id, req.user));
 
+    await AuditLog.record({
+      req,
+      action: 'DATASET_DELETE',
+      resourceId: String(id),
+      details: { name: dataset.name },
+    });
+
     res.status(200).json({
       success: true,
       message: `Dataset ${id} removed successfully`,
@@ -451,8 +470,77 @@ export async function deleteDataset(req, res, next) {
   }
 }
 
+/**
+ * @desc    Import a personal copy of the Customer Churn Benchmark sample dataset
+ * @route   POST /api/datasets/sample
+ * @access  Authenticated
+ */
+export async function importSampleDataset(req, res, next) {
+  try {
+    await assertDbConnected(res);
+
+    const headers = ['AccountAgeMonths', 'MonthlyCharges', 'UsageHours', 'SupportTickets', 'ContractType', 'ChurnRisk'];
+    const rawRows = [];
+    for (let i = 0; i < 280; i++) {
+      const isHigh = i < 42;
+      const isMed = i >= 42 && i < 112;
+      const tenure = isHigh ? 2 + (i % 10) : isMed ? 10 + (i % 18) : 24 + (i % 36);
+      const charges = Number((isHigh ? 85 + (i % 35) * 1.1 : isMed ? 55 + (i % 25) * 1.05 : 28 + (i % 24) * 0.95).toFixed(2));
+      const usage = Number((isHigh ? 10 + (i % 20) * 1.2 : isMed ? 35 + (i % 25) * 1.1 : 60 + (i % 40) * 1.15).toFixed(1));
+      const tickets = isHigh ? 4 + (i % 5) : isMed ? 2 + (i % 3) : i % 2;
+      const contract = isHigh ? 'Month-to-Month' : isMed ? 'One-Year' : 'Two-Year';
+      const risk = isHigh ? 'High' : isMed ? 'Medium' : 'Low';
+      rawRows.push([tenure, charges, usage, tickets, contract, risk]);
+    }
+
+    const profile = profileRawData(headers, rawRows);
+    const typedRows = coerceRows(rawRows, profile.columns);
+    const dataset = await Dataset.create({
+      name: 'Customer Churn Benchmark',
+      filename: 'customer_churn_benchmark.csv',
+      sizeBytes: Buffer.byteLength(JSON.stringify(typedRows)),
+      rowCount: profile.rowCount,
+      columnCount: profile.columnCount,
+      headers,
+      targetColumn: 'ChurnRisk',
+      columns: profile.columns,
+      dataMatrix: typedRows,
+      createdBy: req.user._id,
+    });
+
+    await AuditLog.record({
+      req,
+      action: 'DATASET_UPLOAD',
+      resourceId: String(dataset._id),
+      details: { name: dataset.name, source: 'sample', rowCount: dataset.rowCount },
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        _id: dataset._id,
+        name: dataset.name,
+        filename: dataset.filename,
+        sizeBytes: dataset.sizeBytes,
+        rowCount: dataset.rowCount,
+        columnCount: dataset.columnCount,
+        headers: dataset.headers,
+        targetColumn: dataset.targetColumn,
+        columns: dataset.columns,
+        summary: profile.summary,
+        preview: typedRows.slice(0, PREVIEW_ROWS),
+        createdBy: dataset.createdBy,
+        createdAt: dataset.createdAt,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export default {
   uploadDataset,
+  importSampleDataset,
   getDatasets,
   getDatasetById,
   deleteDataset,

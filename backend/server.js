@@ -7,6 +7,9 @@ const directory = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({
   path: path.join(directory, '.env')
 });
+dotenv.config({
+  path: path.resolve(directory, '../.env')
+});
 dotenv.config();
 const app = createApp({
   connect: connectDB

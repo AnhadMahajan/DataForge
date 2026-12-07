@@ -5,10 +5,12 @@ import jwt from 'jsonwebtoken';
 import { createApp } from '../app.js';
 import { jwtSecret } from '../config/security.js';
 import { ownedResource, ownerFilter } from '../utils/ownedResource.js';
+import AuditLog from '../models/AuditLog.js';
 import User from '../models/User.js';
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
+import { profileRawData } from '../services/profilingService.js';
 import { normalizeExportPayload, buildCsvString, buildSqlDump } from '../controllers/exportController.js';
 import { reportWithValidity } from '../controllers/evaluationController.js';
 process.env.NODE_ENV = 'test';
@@ -57,7 +59,7 @@ async function serve(t) {
 }
 test('every data endpoint and compatibility alias rejects anonymous access', async t => {
   const request = await serve(t);
-  const endpoints = [['/api/datasets'], ['/api/datasets/upload', 'POST'], [`/api/datasets/${resourceId}`, 'DELETE'], ['/api/synthesis/jobs'], ['/api/synthesis/run', 'POST'], [`/api/synthesis/jobs/${resourceId}`, 'DELETE'], ['/api/evaluation/reports'], ['/api/evaluation/audit', 'POST'], ['/api/evaluation/tstr', 'POST'], ['/api/export/csv', 'POST'], ['/api/export/json', 'POST'], ['/api/export/sql', 'POST'], ['/api/synthesize', 'POST'], ['/api/audit', 'POST'], ['/api/benchmark/tstr', 'POST']];
+  const endpoints = [['/api/datasets'], ['/api/datasets/upload', 'POST'], ['/api/datasets/sample', 'POST'], [`/api/datasets/${resourceId}`, 'DELETE'], ['/api/synthesis/jobs'], ['/api/synthesis/run', 'POST'], [`/api/synthesis/jobs/${resourceId}`, 'DELETE'], ['/api/evaluation/reports'], ['/api/evaluation/audit', 'POST'], ['/api/evaluation/tstr', 'POST'], [`/api/evaluation/reports/${resourceId}`, 'DELETE'], ['/api/export/logs'], ['/api/export/csv', 'POST'], ['/api/export/json', 'POST'], ['/api/export/sql', 'POST'], ['/api/synthesize', 'POST'], ['/api/audit', 'POST'], ['/api/benchmark/tstr', 'POST']];
   for (const [path, method] of endpoints) assert.equal((await request(path, method)).status, 401, path);
 });
 test('authentication alone does not permit cross-user resource access through direct or indirect endpoints', async t => {
@@ -254,4 +256,78 @@ test('anonymous access does not initiate a database connection', async t => {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/datasets`);
   assert.equal(response.status, 401);
   assert.equal(connectionCalls, 0);
+});
+
+test('GET /api/export metadata is public and /api/health reports jwtConfigured cleanly without crashing', async t => {
+  const original = process.env.JWT_SECRET;
+  delete process.env.JWT_SECRET;
+  t.after(() => { process.env.JWT_SECRET = original; });
+  const request = await serve(t);
+  const healthRes = await request('/api/health');
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.body.security.jwtConfigured, false);
+  const metaRes = await request('/api/export');
+  assert.equal(metaRes.status, 200);
+  assert.deepEqual(metaRes.body.dialects, ['postgresql']);
+  const loginRes = await request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'password' });
+  assert.equal(loginRes.status, 500);
+});
+
+test('single unified account model omits role from registration response', async t => {
+  t.mock.method(User, 'findOne', () => query(null));
+  t.mock.method(User, 'create', async doc => ({ ...doc, _id: userId, createdAt: new Date() }));
+  const request = await serve(t);
+  const res = await request('/api/auth/register', 'POST', { name: 'Single User', email: 'single@example.com', password: 'password123', role: 'admin' });
+  assert.equal(res.status, 201);
+  assert.equal('role' in res.body.user, false);
+});
+
+test('export logs and report deletion are owner-scoped, and benchmark rolls back job on report failure', async t => {
+  t.mock.method(User, 'findById', () => query({ _id: userId, email: 'single@example.com', name: 'Single User' }));
+  let auditQuery;
+  t.mock.method(AuditLog, 'find', q => {
+    auditQuery = q;
+    return { sort() { return this; }, limit() { return this; }, lean: async () => [{ _id: 'log1', action: 'EXPORT_CSV', resourceId: 'out.csv', status: 'SUCCESS', timestamp: new Date() }] };
+  });
+  let reportDelFilter;
+  t.mock.method(EvaluationReport, 'deleteOne', async f => { reportDelFilter = f; return { deletedCount: 1 }; });
+  const request = await serve(t);
+  const logsRes = await request('/api/export/logs', 'GET', undefined, true);
+  assert.equal(logsRes.status, 200);
+  assert.equal(auditQuery.user, userId);
+  assert.equal(logsRes.body.data[0].status, 'VERIFIED');
+
+  const delRes = await request(`/api/evaluation/reports/${resourceId}`, 'DELETE', undefined, true);
+  assert.equal(delRes.status, 200);
+  assert.deepEqual(reportDelFilter, { _id: resourceId, createdBy: userId });
+
+  let rolledBack = null;
+  t.mock.method(SynthesisJob, 'create', async v => ({ ...v, _id: resourceId }));
+  t.mock.method(EvaluationReport, 'create', async () => { throw new Error('Report DB fail'); });
+  t.mock.method(SynthesisJob, 'deleteOne', async f => { rolledBack = f; return { deletedCount: 1 }; });
+  const failBench = await request('/api/evaluation/tstr', 'POST', {
+    headers: ['color', 'label'],
+    realData: Array.from({ length: 40 }, (_, i) => [i % 2 ? 'red' : 'blue', i % 2]),
+    targetCol: 'label', taskType: 'classification', rowCount: 40,
+  }, true);
+  assert.equal(failBench.status, 500);
+  assert.deepEqual(rolledBack, { _id: resourceId, createdBy: userId });
+});
+
+test('profilingService computes empirical IQR bounds and sample dataset import stores targetColumn', async t => {
+  const profiled = profileRawData(['x'], [[10], [20], [30], [40], [50]]);
+  assert.deepEqual(profiled.columns[0].iqr, { q1: 20, q3: 40, lowerBound: 10, upperBound: 50 });
+
+  t.mock.method(User, 'findById', () => query({ _id: userId }));
+  const originalState = mongoose.connection.readyState;
+  mongoose.connection.readyState = 1;
+  t.after(() => { mongoose.connection.readyState = originalState; });
+  let createdDoc;
+  t.mock.method(Dataset, 'create', async doc => { createdDoc = doc; return { ...doc, _id: resourceId, createdAt: new Date() }; });
+  const request = await serve(t);
+  const res = await request('/api/datasets/sample', 'POST', {}, true);
+  assert.equal(res.status, 201);
+  assert.equal(createdDoc.createdBy, userId);
+  assert.equal(createdDoc.targetColumn, 'ChurnRisk');
+  assert.equal(res.body.data.rowCount, 280);
 });

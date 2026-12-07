@@ -180,8 +180,29 @@ export function computeNumericStats(nums) {
 
   // Constant column: avoid floating-point noise producing spurious std / skew
   if (min === max) {
-    return { min, max, mean: min, std: 0, skewness: n >= 3 ? 0 : null };
+    return {
+      min,
+      max,
+      mean: min,
+      std: 0,
+      skewness: n >= 3 ? 0 : null,
+      iqr: { q1: min, q3: min, lowerBound: min, upperBound: min },
+    };
   }
+
+  // Empirical quartiles (linear interpolation) for IQR bounds
+  const sorted = [...nums].sort((a, b) => a - b);
+  const quantile = (p) => {
+    const pos = (sorted.length - 1) * p;
+    const base = Math.floor(pos);
+    const rest = pos - base;
+    return sorted[base + 1] !== undefined
+      ? sorted[base] + rest * (sorted[base + 1] - sorted[base])
+      : sorted[base];
+  };
+  const q1 = quantile(0.25);
+  const q3 = quantile(0.75);
+  const iqrSpread = q3 - q1;
 
   // Second pass for central moments (numerically stabler than single-pass sums)
   let m2 = 0;
@@ -208,6 +229,12 @@ export function computeNumericStats(nums) {
     mean: round(mean, 6),
     std: round(std, 6),
     skewness: round(skewness, 6),
+    iqr: {
+      q1: round(q1, 6),
+      q3: round(q3, 6),
+      lowerBound: round(Math.max(min, q1 - 1.5 * iqrSpread), 6),
+      upperBound: round(Math.min(max, q3 + 1.5 * iqrSpread), 6),
+    },
   };
 }
 

@@ -1,29 +1,20 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Eye,
   EyeOff,
   Loader2,
   Lock,
   Mail,
-  Shield,
   User,
-  UserPlus,
 } from 'lucide-react';
 import { registerUser } from './authService';
 import PasswordStrengthMeter from './PasswordStrengthMeter';
-import RoleBadge from './RoleBadge';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MIN_NAME_LENGTH = 2;
-
-const ROLE_OPTIONS = [
-  { value: 'researcher', label: 'Researcher — Experiments & TSTR Evaluation' },
-  { value: 'data_scientist', label: 'Data Scientist — Copula / KDE / SMOTE-NC' },
-  { value: 'user', label: 'User — Standard Workspace Access' },
-  { value: 'admin', label: 'Admin — Full RBAC & Audit Governance' },
-];
 
 function validateSignupFields(name, email, password) {
   const errors = {};
@@ -39,7 +30,7 @@ function validateSignupFields(name, email, password) {
   if (!trimmedEmail) {
     errors.email = 'Email address is required.';
   } else if (!EMAIL_REGEX.test(trimmedEmail)) {
-    errors.email = 'Please enter a valid email address (e.g. researcher@dataforge.ai).';
+    errors.email = 'Please enter a valid email address (e.g. you@example.com).';
   }
 
   if (!password) {
@@ -51,11 +42,10 @@ function validateSignupFields(name, email, password) {
   return errors;
 }
 
-export default function SignupForm({ onSuccess }) {
+export default function SignupForm({ onSuccess, onSwitchToLogin }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('researcher');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -117,7 +107,6 @@ export default function SignupForm({ onSuccess }) {
         name,
         email,
         password,
-        role,
       });
 
       if (onSuccess) {
@@ -152,7 +141,7 @@ export default function SignupForm({ onSuccess }) {
             id="signup-name"
             type="text"
             className={`auth-input has-icon ${fieldErrors.name ? 'auth-input-error' : ''}`}
-            placeholder="Dr. Ada Lovelace"
+            placeholder="Ada Lovelace"
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             onBlur={() => handleBlur('name')}
@@ -174,6 +163,7 @@ export default function SignupForm({ onSuccess }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="signup-email">
           <span>Email Address</span>
+          <span className="auth-label-hint">IDENTITY</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -183,7 +173,7 @@ export default function SignupForm({ onSuccess }) {
             id="signup-email"
             type="email"
             className={`auth-input has-icon ${fieldErrors.email ? 'auth-input-error' : ''}`}
-            placeholder="researcher@dataforge.ai"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => handleEmailChange(e.target.value)}
             onBlur={() => handleBlur('email')}
@@ -244,44 +234,28 @@ export default function SignupForm({ onSuccess }) {
         <PasswordStrengthMeter password={password} />
       </div>
 
-      <div className="auth-field">
-        <label className="auth-label" htmlFor="signup-role">
-          <span>RBAC Role</span>
-          <RoleBadge role={role} />
-        </label>
-        <div className="auth-input-wrap">
-          <span className="auth-input-icon" aria-hidden="true">
-            <Shield size={15} />
-          </span>
-          <select
-            id="signup-role"
-            className="auth-select has-icon"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            disabled={loading}
-          >
-            {ROLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <button type="submit" className="auth-btn auth-btn-primary" disabled={loading}>
+      <button type="submit" className="auth-btn auth-btn-primary auth-submit-cta" disabled={loading}>
         {loading ? (
           <>
             <Loader2 size={16} className="auth-spinner" />
-            <span>Creating Account...</span>
+            <span>Creating account...</span>
           </>
         ) : (
           <>
-            <UserPlus size={16} />
-            <span>Create DataForge Account</span>
+            <span>Create Studio Account</span>
+            <ArrowRight size={16} className="auth-cta-arrow" />
           </>
         )}
       </button>
+
+      {onSwitchToLogin && (
+        <p className="auth-switch-footer">
+          Already have an account?{' '}
+          <button type="button" className="auth-inline-link" onClick={onSwitchToLogin}>
+            Sign in instead
+          </button>
+        </p>
+      )}
     </form>
   );
 }

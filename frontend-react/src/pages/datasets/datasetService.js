@@ -89,6 +89,12 @@ export async function uploadDataset(payload) {
  * @param {string} id
  * @returns {Promise<{ success: boolean, message?: string }>}
  */
+export async function importSampleDataset() {
+  return apiRequest('/datasets/sample', {
+    method: 'POST',
+  });
+}
+
 export async function deleteDataset(id) {
   if (!id) {
     throw new Error('Dataset ID is required for deletion');

@@ -1,11 +1,22 @@
 import { isRetiredDemoUser } from '../config/security.js';
 /**
  * DataForge — Authentication Controller
- * Architecture: MVC Controller Layer (Assigned to: Person 2 / Auth & Security)
+ * Architecture: MVC Controller Layer
  */
 
+import AuditLog from '../models/AuditLog.js';
 import User from '../models/User.js';
 import { generateToken } from '../utils/generateToken.js';
+
+function formatUserProfile(user) {
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    preferences: user.preferences || {},
+    createdAt: user.createdAt,
+  };
+}
 
 /**
  * @desc    Register a new user
@@ -14,7 +25,7 @@ import { generateToken } from '../utils/generateToken.js';
  */
 export async function registerUser(req, res, next) {
   try {
-    const { name, email, password, role, preferences } = req.body;
+    const { name, email, password, preferences } = req.body;
 
     // Validate required fields
     if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
@@ -34,33 +45,29 @@ export async function registerUser(req, res, next) {
       throw new Error('User already exists with this email address');
     }
 
-    // Whitelist public registration roles to prevent self-assignment of admin privileges
-    const ALLOWED_PUBLIC_ROLES = new Set(['user', 'researcher', 'data_scientist']);
-    const safeRole = ALLOWED_PUBLIC_ROLES.has(role) ? role : 'user';
-
     // Create user in MongoDB (pre-save hook hashes password)
     const user = await User.create({
-      name,
-      email: email.toLowerCase(),
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
       password,
-      role: safeRole,
       preferences: preferences || {},
     });
 
     const token = generateToken(user._id);
 
+    await AuditLog.record({
+      req,
+      user: user._id,
+      action: 'USER_REGISTER',
+      resourceId: String(user._id),
+      details: { email: user.email },
+    });
+
     res.status(201).json({
       success: true,
       message: 'User registered successfully',
       token,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        preferences: user.preferences,
-        createdAt: user.createdAt,
-      },
+      user: formatUserProfile(user),
     });
   } catch (error) {
     next(error);
@@ -83,24 +90,25 @@ export async function loginUser(req, res, next) {
     }
 
     // Find user by lowercase email
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
 
     // Verify credentials with bcrypt matchPassword method
     if (user && !isRetiredDemoUser(user) && (await user.matchPassword(password))) {
       const token = generateToken(user._id);
 
+      await AuditLog.record({
+        req,
+        user: user._id,
+        action: 'USER_LOGIN',
+        resourceId: String(user._id),
+        details: { email: user.email },
+      });
+
       res.status(200).json({
         success: true,
         message: 'Login successful',
         token,
-        user: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          preferences: user.preferences,
-          createdAt: user.createdAt,
-        },
+        user: formatUserProfile(user),
       });
     } else {
       res.status(401);
@@ -125,7 +133,7 @@ export async function getMe(req, res, next) {
 
     res.status(200).json({
       success: true,
-      user: req.user,
+      user: formatUserProfile(req.user),
     });
   } catch (error) {
     next(error);
