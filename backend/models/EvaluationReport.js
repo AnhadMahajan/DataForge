@@ -30,41 +30,14 @@ const evaluationReportSchema = new mongoose.Schema(
     modelType: {
       type: String,
       enum: ['decision_tree', 'random_forest', 'knn', 'logistic_regression'],
-      default: 'decision_tree',
+      default: 'knn',
     },
-    fidelity: {
-      ksPValueMean: { type: Number, default: 0 },
-      ksPassedFraction: { type: Number, default: 0 },
-      wassersteinMean: { type: Number, default: 0 },
-      covarianceFrobeniusNorm: { type: Number, default: 0 },
-      dcrPrivacyScore: { type: Number, default: 0 },
-      zeroMemorizationRate: { type: Number, default: 100 },
-      columnMetrics: [
-        {
-          column: String,
-          ksStat: Number,
-          ksPVal: Number,
-          wasserstein: Number,
-          passed: Boolean,
-        },
-      ],
-    },
-    tstrBenchmark: {
-      baselineAccuracy: { type: Number, default: 0 },
-      baselineF1: { type: Number, default: 0 },
-      syntheticAccuracy: { type: Number, default: 0 },
-      syntheticF1: { type: Number, default: 0 },
-      macroF1Lift: { type: Number, default: 0 },
-      confusionMatrix: { type: [[Number]], default: [] },
-      verdict: {
-        type: String,
-        enum: ['VERIFIED_POSITIVE', 'VIABLE_NEUTRAL', 'DEGRADED_REJECT'],
-        default: 'VIABLE_NEUTRAL',
-      },
-    },
+    fidelity: mongoose.Schema.Types.Mixed,
+    tstrBenchmark: mongoose.Schema.Types.Mixed,
+    provenance: mongoose.Schema.Types.Mixed,
     runs: {
       type: Number,
-      default: 3,
+      default: 1,
     },
     trainTestSplit: {
       type: Number,

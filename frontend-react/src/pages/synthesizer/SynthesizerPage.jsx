@@ -10,12 +10,8 @@ import {
 } from 'lucide-react';
 import { getAuthToken } from '../../api/client';
 import {
-  SEEDED_DATASET_ID,
-  SEEDED_JOB_ID,
   buildLocalDemoResult,
   fetchDatasetsForLab,
-  runFidelityAudit,
-  runSynthesisJob,
   runTstrBenchmark,
 } from './synthesizerService';
 import './synthesizer.css';
@@ -44,13 +40,13 @@ const ALGORITHMS = [
 ];
 
 export default function SynthesizerPage() {
-  const [datasets, setDatasets] = useState([
-    { _id: SEEDED_DATASET_ID, name: 'Customer Churn Benchmark (Seeded)' },
-  ]);
-  const [datasetId, setDatasetId] = useState(SEEDED_DATASET_ID);
+  const [datasets, setDatasets] = useState([]);
+  const [datasetId, setDatasetId] = useState('');
+  const [targetCol, setTargetCol] = useState('');
+  const [demoMode, setDemoMode] = useState(false);
   const [algorithm, setAlgorithm] = useState('copula');
   const [sampleCount, setSampleCount] = useState(200);
-  const [noiseVariance, setNoiseVariance] = useState(0.05);
+  const [bandwidthMultiplier, setBandwidthMultiplier] = useState(1);
   const [kNeighbors, setKNeighbors] = useState(5);
   const [correlationPreservation, setCorrelationPreservation] = useState(true);
 
@@ -67,72 +63,46 @@ export default function SynthesizerPage() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setDatasets(list);
-          setDatasetId(list[0]._id || list[0].id || SEEDED_DATASET_ID);
+          setDatasetId(list[0]._id || list[0].id || '');
         }
       })
-      .catch(() => {});
+      .catch((error) => setNotice(error.message));
   }, []);
 
   const handleRunFullPipeline = async () => {
     setRunning(true);
     setNotice('');
-
-    if (!getAuthToken()) {
-      const demo = buildLocalDemoResult(algorithm, sampleCount);
-      setJobResult(demo.job);
-      setAuditResult(demo.audit);
-      setTstrResult(demo.tstr);
-      setModeBadge('LOCAL_DEMO');
-      setNotice(
-        'Running in Local Evaluator Demo mode (sign in on Auth & RBAC to execute live MongoDB Atlas jobs).'
-      );
-      setRunning(false);
-      return;
-    }
-
+    setJobResult(null);
+    setAuditResult(null);
+    setTstrResult(null);
+    setModeBadge(null);
     try {
-      const synthRes = await runSynthesisJob({
-        datasetId,
-        algorithm,
-        rowCount: sampleCount,
-        params: {
-          correlationPreservation,
-          noiseVariance,
-          kNeighbors,
-        },
+      if (demoMode) {
+        const demo = buildLocalDemoResult(algorithm, sampleCount);
+        setJobResult(demo.job);
+        setAuditResult(demo.audit);
+        setTstrResult(demo.tstr);
+        setModeBadge('ILLUSTRATIVE_DEMO');
+        setNotice('Illustrative fixture values only. No synthesis, audit, or model evaluation was performed.');
+        return;
+      }
+      if (!getAuthToken()) throw new Error('Sign in to run a benchmark, or explicitly select illustrative demo mode.');
+      if (!datasetId || !targetCol) throw new Error('Select a dataset and classification target column.');
+      const response = await runTstrBenchmark({
+        datasetId, targetCol, taskType: 'classification', modelType: 'knn',
+        algorithm, rowCount: sampleCount, seed: 42, testSize: 0.25,
+        params: { correlationPreservation, bandwidthMultiplier, kNeighbors },
       });
-      const job = synthRes?.data || synthRes?.job || synthRes;
-      const activeJobId = job?.jobId || job?.id || job?._id || SEEDED_JOB_ID;
-      setJobResult(job);
-
-      const [auditRes, tstrRes] = await Promise.all([
-        runFidelityAudit({
-          datasetId,
-          syntheticJobId: activeJobId,
-          headers: job?.headers,
-          syntheticData: job?.syntheticData,
-        }).catch(() => null),
-        runTstrBenchmark({
-          datasetId,
-          synthesisJobId: activeJobId,
-          headers: job?.headers,
-          syntheticData: job?.syntheticData,
-        }).catch(() => null),
-      ]);
-
-      const rawAudit = auditRes?.data || auditRes?.audit || auditRes;
-      const rawTstr = tstrRes?.data || tstrRes?.report || tstrRes;
-      setAuditResult(rawAudit || buildLocalDemoResult(algorithm, sampleCount).audit);
-      setTstrResult(rawTstr || buildLocalDemoResult(algorithm, sampleCount).tstr);
-      setModeBadge('LIVE_ATLAS');
-      setNotice(`Live Atlas synthesis & TSTR benchmark completed (Job ID: ${activeJobId}).`);
-    } catch (err) {
-      const fallback = buildLocalDemoResult(algorithm, sampleCount);
-      setJobResult(fallback.job);
-      setAuditResult(fallback.audit);
-      setTstrResult(fallback.tstr);
-      setModeBadge('LOCAL_DEMO');
-      setNotice(`API fallback (${err.message}). Showing verified local benchmark output.`);
+      const result = response.data;
+      if (!result?.job || !result?.tstrBenchmark || !result?.fidelity) throw new Error('Incomplete benchmark response; metrics are unavailable.');
+      setJobResult(result.job);
+      setAuditResult(result.fidelity);
+      setTstrResult(result.tstrBenchmark);
+      setModeBadge('LIVE_RESULT');
+      setNotice(`Exploratory ${result.tstrBenchmark.benchmarkMode} completed. Single holdout; no statistical significance or privacy guarantee. Job ID: ${result.job.jobId}`);
+    } catch (error) {
+      setModeBadge('FAILED');
+      setNotice(`${error.message} No demo metrics have been substituted. You can retry the run.`);
     } finally {
       setRunning(false);
     }
@@ -153,45 +123,27 @@ export default function SynthesizerPage() {
       ? Object.keys(previewRows[0])
       : [];
 
-  const ksPassPct =
-    auditResult?.ksPassedFraction != null
-      ? Math.round(auditResult.ksPassedFraction * 100)
-      : auditResult?.overallFidelityScore ?? 92.4;
-  const ksPVal = auditResult?.ksPValueMean ?? auditResult?.ksTest?.pValue ?? 0.74;
-  const wassersteinVal =
-    auditResult?.wassersteinMean ?? auditResult?.wassersteinDistance ?? 0.041;
-  const dcrVal = auditResult?.dcrScore ?? auditResult?.privacy?.dcrScore ?? 0.94;
-  const zeroMemRate =
-    auditResult?.zeroMemorizationRate != null
-      ? `${auditResult.zeroMemorizationRate}% unique`
-      : `Exact matches: ${auditResult?.privacy?.exactMatches ?? 0}`;
-
-  const baseF1 = tstrResult?.baselineF1 ?? tstrResult?.baselineMetrics?.macroF1 ?? 0.684;
-  const baseAcc = tstrResult?.baselineAccuracy ?? tstrResult?.baselineMetrics?.accuracy ?? 0.812;
-  const synthF1 =
-    tstrResult?.syntheticF1 ?? tstrResult?.syntheticTrainedMetrics?.macroF1 ?? 0.718;
-  const synthAcc =
-    tstrResult?.syntheticAccuracy ?? tstrResult?.syntheticTrainedMetrics?.accuracy ?? 0.825;
-  const retentionStr =
-    tstrResult?.tstrRetention != null
-      ? `${tstrResult.tstrRetention}%`
-      : tstrResult?.retentionScore ?? '104.9%';
-  const liftStr =
-    tstrResult?.macroF1Lift != null
-      ? `${tstrResult.macroF1Lift >= 0 ? '+' : ''}${tstrResult.macroF1Lift}`
-      : tstrResult?.f1Delta ?? '+3.4%';
-
-  const isRecommended =
-    tstrResult?.verdict === 'AUGMENTATION_RECOMMENDED' ||
-    tstrResult?.verdict === 'RECOMMENDED' ||
-    tstrResult?.verdict === 'PASS_HIGH_UTILITY';
+  const ksPassPct = auditResult?.ksPassedFraction != null ? `${Math.round(auditResult.ksPassedFraction * 100)}%` : 'Not evaluated';
+  const ksPVal = auditResult?.ksPValueMean ?? 'Not evaluated';
+  const ksDistances = (auditResult?.columnMetrics || []).map(metric => metric.ksStat).filter(Number.isFinite);
+  const ksDistanceMean = ksDistances.length ? (ksDistances.reduce((sum, value) => sum + value, 0) / ksDistances.length).toFixed(4) : 'Not evaluated';
+  const wassersteinVal = auditResult?.wassersteinMean ?? 'Not evaluated';
+  const dcrVal = auditResult?.dcrPrivacyScore ?? 'Not evaluated';
+  const zeroMemRate = auditResult?.nonDuplicateRate != null ? `${auditResult.nonDuplicateRate.toFixed(1)}% nonduplicate rows` : 'Not evaluated';
+  const baseF1 = tstrResult?.baselineF1 ?? 'Not evaluated';
+  const baseAcc = tstrResult?.baselineAccuracy ?? 'Not evaluated';
+  const synthF1 = tstrResult?.syntheticF1 ?? 'Not evaluated';
+  const synthAcc = tstrResult?.syntheticAccuracy ?? 'Not evaluated';
+  const retentionStr = tstrResult?.tstrRetention != null ? `${tstrResult.tstrRetention.toFixed(1)}%` : 'Not defined';
+  const liftStr = tstrResult?.macroF1Lift != null ? tstrResult.macroF1Lift.toFixed(4) : 'Not evaluated';
+  const isRecommended = false; // A single holdout cannot establish a recommendation.
 
   return (
     <div className="synth-page">
       <header className="synth-header">
         <div>
           <span className="synth-eyebrow">Synthesizer lab</span>
-          <h1 className="synth-title">Generative synthesis and TSTR benchmark</h1>
+          <h1 className="synth-title">Synthesis lab</h1>
           <p className="synth-subtitle">
             Generate synthetic tabular records, audit statistical fidelity (KS-test, Wasserstein-1,
             DCR privacy), and measure downstream generalization with Train-on-Synthetic,
@@ -251,8 +203,9 @@ export default function SynthesizerPage() {
               id="synth-dataset-select"
               className="synth-select"
               value={datasetId}
-              onChange={(e) => setDatasetId(e.target.value)}
+              onChange={(e) => { setDatasetId(e.target.value); setTargetCol(''); }}
             >
+              <option value="">Select a dataset</option>
               {datasets.map((ds) => {
                 const id = ds._id || ds.id;
                 return (
@@ -264,6 +217,17 @@ export default function SynthesizerPage() {
             </select>
           </div>
 
+          <label className="synth-checkbox">
+            <input type="checkbox" checked={demoMode} onChange={e => setDemoMode(e.target.checked)} />
+            Illustrative demo mode (fixed examples, no measured results)
+          </label>
+          <div className="synth-field">
+            <label className="synth-label" htmlFor="target-column">Classification target (regression unsupported)</label>
+            <select id="target-column" className="synth-select" value={targetCol} onChange={e => setTargetCol(e.target.value)} disabled={demoMode}>
+              <option value="">Select target column</option>
+              {(datasets.find(ds => (ds._id || ds.id) === datasetId)?.headers || []).map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </div>
           <div className="synth-field">
             <label className="synth-label" htmlFor="synth-sample-count">
               <span>Sample Count</span>
@@ -283,18 +247,19 @@ export default function SynthesizerPage() {
 
           <div className="synth-field">
             <label className="synth-label" htmlFor="synth-noise-var">
-              <span>Noise Perturbation (σ)</span>
-              <span className="synth-label-val">{noiseVariance.toFixed(2)}</span>
+              <span>KDE bandwidth multiplier</span>
+              <span className="synth-label-val">{bandwidthMultiplier.toFixed(2)}</span>
             </label>
             <input
+              disabled={algorithm !== 'kde'}
               id="synth-noise-var"
               className="synth-range"
               type="range"
-              min={0.01}
-              max={0.25}
-              step={0.01}
-              value={noiseVariance}
-              onChange={(e) => setNoiseVariance(Number(e.target.value))}
+              min={0.1}
+              max={3}
+              step={0.1}
+              value={bandwidthMultiplier}
+              onChange={(e) => setBandwidthMultiplier(Number(e.target.value))}
             />
           </div>
 
@@ -320,6 +285,7 @@ export default function SynthesizerPage() {
           <label className="synth-checkbox">
             <input
               type="checkbox"
+              disabled={algorithm !== 'copula'}
               checked={correlationPreservation}
               onChange={(e) => setCorrelationPreservation(e.target.checked)}
             />
@@ -360,23 +326,23 @@ export default function SynthesizerPage() {
                   <span>2. Statistical Fidelity &amp; Privacy Audit</span>
                   <span className="algo-tag">
                     {jobResult.rowCount || previewRows.length} ROWS ·{' '}
-                    {jobResult.metrics?.executionTimeMs ?? jobResult.durationMs ?? 40}ms
+                    {jobResult.metrics?.executionTimeMs ?? jobResult.durationMs ?? '—'}ms
                   </span>
                 </div>
 
                 <div className="metrics-kpi-grid">
                   <div className="kpi-box">
-                    <div className="kpi-label">KS Pass / Fidelity</div>
+                    <div className="kpi-label">Mean KS distance</div>
                     <div className="kpi-value" style={{ color: 'var(--accent-emerald)' }}>
-                      {ksPassPct}%
+                      {ksDistanceMean}
                     </div>
-                    <div className="kpi-sub">Composite distribution match</div>
+                    <div className="kpi-sub">Non-rejection fraction: {ksPassPct}</div>
                   </div>
                   <div className="kpi-box">
                     <div className="kpi-label">KS Mean p-Val</div>
                     <div className="kpi-value">{ksPVal}</div>
                     <div className="kpi-sub">
-                      {ksPVal >= 0.05 ? 'Distributions align (p ≥ 0.05)' : 'Drift detected'}
+                      {typeof ksPVal === 'number' ? 'Approximate p-value; not proof of equivalence' : 'Unavailable for ties or small samples'}
                     </div>
                   </div>
                   <div className="kpi-box">
@@ -385,7 +351,7 @@ export default function SynthesizerPage() {
                     <div className="kpi-sub">Earth Mover&apos;s Distance</div>
                   </div>
                   <div className="kpi-box">
-                    <div className="kpi-label">DCR Privacy</div>
+                    <div className="kpi-label">Closest-record distance</div>
                     <div className="kpi-value" style={{ color: 'var(--accent-cyan)' }}>
                       {dcrVal}
                     </div>
@@ -396,7 +362,7 @@ export default function SynthesizerPage() {
 
               <section className="synth-panel">
                 <div className="synth-panel-title">
-                  <span>3. TSTR Downstream ML Benchmark</span>
+                  <span>3. Exploratory downstream benchmark</span>
                   <ShieldCheck size={16} color="#10b981" />
                 </div>
 
@@ -405,7 +371,7 @@ export default function SynthesizerPage() {
                     <CheckCircle2 size={18} color={isRecommended ? '#10b981' : '#f59e0b'} />
                     <div>
                       <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                        Empirical Generalization Verdict
+                        Exploratory holdout result
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                         Retention: {retentionStr} · F1 Lift: {liftStr}
@@ -413,7 +379,7 @@ export default function SynthesizerPage() {
                     </div>
                   </div>
                   <span className="verdict-badge">
-                    {tstrResult?.verdict || 'AUGMENTATION_RECOMMENDED'}
+                    {tstrResult?.verdict || 'NOT_EVALUATED'}
                   </span>
                 </div>
 
@@ -432,11 +398,11 @@ export default function SynthesizerPage() {
                     </div>
                     <div className="tstr-row">
                       <span>Precision</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.precision ?? '—'}</span>
+                      <span className="mono">{tstrResult?.baseline?.precision ?? '—'}</span>
                     </div>
                     <div className="tstr-row">
                       <span>Recall</span>
-                      <span className="mono">{tstrResult?.baselineMetrics?.recall ?? '—'}</span>
+                      <span className="mono">{tstrResult?.baseline?.recall ?? '—'}</span>
                     </div>
                   </div>
 
@@ -445,7 +411,7 @@ export default function SynthesizerPage() {
                       className="kpi-label"
                       style={{ marginBottom: '0.5rem', color: 'var(--accent-emerald)' }}
                     >
-                      TSTR (Synthetic-Trained)
+                      {tstrResult?.benchmarkMode === 'AUGMENTED_TRTR' ? 'Augmented training' : 'TSTR (Synthetic-Trained)'}
                     </div>
                     <div className="tstr-row">
                       <span>Macro F1</span>
@@ -460,13 +426,13 @@ export default function SynthesizerPage() {
                     <div className="tstr-row">
                       <span>Precision</span>
                       <span className="mono">
-                        {tstrResult?.syntheticTrainedMetrics?.precision ?? '—'}
+                        {tstrResult?.synthetic?.precision ?? '—'}
                       </span>
                     </div>
                     <div className="tstr-row">
                       <span>Recall</span>
                       <span className="mono">
-                        {tstrResult?.syntheticTrainedMetrics?.recall ?? '—'}
+                        {tstrResult?.synthetic?.recall ?? '—'}
                       </span>
                     </div>
                   </div>

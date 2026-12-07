@@ -1,3 +1,5 @@
+import { ownerFilter, ownedId } from '../utils/ownedResource.js';
+import { validateMatrix } from '../services/inputValidation.js';
 /**
  * DataForge — Dataset Controller
  * Architecture: MVC Controller Layer (Assigned to: Person 3 / Dataset Ingestion & Profiling)
@@ -271,6 +273,7 @@ export async function uploadDataset(req, res, next) {
     }
 
     // Automated schema profiling: type inference + quality & distribution stats
+    validateMatrix(headers, rows);
     const profileStart = Date.now();
     const profile = profileRawData(headers, rows);
     // Store typed values (numbers, ISO datetimes, null for missing) for downstream synthesis
@@ -340,8 +343,7 @@ export async function getDatasets(req, res, next) {
     const limit = parseIntParam(req.query.limit, DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE);
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.user?._id) query.createdBy = req.user._id;
+    const query = ownerFilter(req.user);
     if (typeof req.query.search === 'string' && req.query.search.trim()) {
       query.name = { $regex: escapeRegex(req.query.search.trim()), $options: 'i' };
     }
@@ -381,7 +383,7 @@ export async function getDatasetById(req, res, next) {
       throw new Error(`Dataset with ID ${id} not found`);
     }
 
-    const dataset = await Dataset.findById(id).select('+dataMatrix');
+    const dataset = await Dataset.findOne(ownedId(id, req.user)).select('+dataMatrix');
 
     if (!dataset) {
       res.status(404);
@@ -431,14 +433,14 @@ export async function deleteDataset(req, res, next) {
       throw new Error(`Dataset with ID ${id} not found`);
     }
 
-    const dataset = await Dataset.findById(id);
+    const dataset = await Dataset.findOne(ownedId(id, req.user));
 
     if (!dataset) {
       res.status(404);
       throw new Error(`Dataset with ID ${id} not found`);
     }
 
-    await dataset.deleteOne();
+    await Dataset.deleteOne(ownedId(id, req.user));
 
     res.status(200).json({
       success: true,

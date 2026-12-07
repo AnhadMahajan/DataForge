@@ -1,7 +1,8 @@
 # DataForge — Synthetic Data Intelligence & Generative Synthesis Engine
 
 [![Live Production App](https://img.shields.io/badge/Production%20App-data--forge--mocha.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://data-forge-mocha.vercel.app)
-[![Live API Telemetry](https://img.shields.io/badge/API%20Telemetry-200%20OK%20Atlas-06b6d4?style=for-the-badge&logo=fastapi&logoColor=white)](https://data-forge-mocha.vercel.app/api/health)
+[![Live API Telemetry](https://img.shields.io/badge/API%20Telemetry-200%20OK%20Atlas-06b6d4?style=for-the-badge&logo=express&logoColor=white)](https://data-forge-mocha.vercel.app/api/health)
+[![Frontend React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20R3F%20%2B%20Spline-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend-react/README.md)
 [![MongoDB Atlas](https://img.shields.io/badge/Database-MongoDB%20Atlas%20Cluster-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/cloud/atlas)
 [![Express.js](https://img.shields.io/badge/Backend-Express.js%204.21-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 [![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -12,11 +13,7 @@
 > 🌐 **Live Web Application**: [https://data-forge-mocha.vercel.app](https://data-forge-mocha.vercel.app)  
 > ⚡ **Live Backend API**: [https://data-forge-mocha.vercel.app/api/health](https://data-forge-mocha.vercel.app/api/health)
 
-DataForge is an enterprise-grade, hybrid-runtime Machine Learning Intelligence and Generative Synthesis Engine. It models tabular distributions, generates mathematically verified synthetic datasets (Gaussian Copula, Multivariate KDE, SMOTE-NC), runs controlled multi-strategy augmentation trials on strictly held-out real test splits, and tells you empirically whether synthetic data improves downstream model generalization.
-
-<p align="center">
-  <img src="images/Screenshot%202026-08-25%20180848.png" alt="DataForge Landing Page Hero" width="100%" />
-</p>
+DataForge is a React and Express platform for tabular synthesis and exploratory classification benchmarks. It provides Gaussian Copula, KDE, mixed-feature SMOTE and Gaussian jitter, with training-only synthesis and preprocessing for held-out evaluation. See [the current API contract and rollout notes](docs/review-fixes.md) before deploying or interpreting results.
 
 ---
 
@@ -26,12 +23,10 @@ DataForge is an enterprise-grade, hybrid-runtime Machine Learning Intelligence a
 > |---|---|---|
 > | **Production Web App** | [`https://data-forge-mocha.vercel.app`](https://data-forge-mocha.vercel.app) | Full interactive mission-control web interface |
 > | **System Health & Telemetry** | [`https://data-forge-mocha.vercel.app/api/health`](https://data-forge-mocha.vercel.app/api/health) | Live Atlas DB ping latency & server metrics |
-> | **Administrator Login** | `admin@dataforge.ai` / `Admin123!` | Role: `admin` (Full dataset/job/audit privileges) |
-> | **Researcher Login** | `researcher@dataforge.ai` / `Researcher123!` | Role: `researcher` (Data science & synthesis privileges) |
 > | **Seeded Benchmark Dataset** | ID: `6ae09e5b899143a8153192c6` | *Customer Churn Benchmark* (280 rows, 6 features, class imbalance) |
 > | **Seeded Synthesis Job** | ID: `6ae0b4789ac1e085b0d6c779` | *Gaussian Copula 200-sample generation run* |
 > 
-> *Tip: The live login screen features 1-click `⚡ Fill Admin` and `🔬 Fill Researcher` buttons for instant evaluator access.*
+> Create your own account. Published demo identities are retired; illustrative mode uses local fixtures without logging in.
 
 ---
 
@@ -43,7 +38,7 @@ DataForge is an enterprise-grade, hybrid-runtime Machine Learning Intelligence a
 - [Tabular Augmentation Algorithms](#-tabular-augmentation-algorithms)
 - [Statistical Fidelity & Privacy Auditing](#-statistical-fidelity--privacy-auditing)
 - [Hybrid Architecture (Cloud & Client)](#-hybrid-architecture-cloud--client)
-- [Mission-Control Multi-Page Application](#-mission-control-multi-page-application)
+- [React 18 + 3D Showcase & Workbench Application](#-react-18--3d-showcase--workbench-application)
 - [Comprehensive REST API Reference](#-comprehensive-rest-api-reference)
   - [API Overview & Authentication](#api-overview--authentication)
   - [1. System Health & Atlas Telemetry](#1-system-health--atlas-telemetry)
@@ -87,25 +82,16 @@ This naive approach introduces three critical failure modes:
 ```
 
 ### Stage 1: Observe (Diagnostic Profiling)
-- **RFC-4180 Ingestion**: Streaming parser supporting dirty currencies (`$5,200.50`), percentages (`12%`), quotes, and missing tokens (`NaN`, `?`, `N/A`).
-- **Automated Feature Typing**: Differentiates continuous numeric variables from categorical and high-cardinality ID features.
-- **Statistical Health Profiler**: Computes class imbalance ratios, IQR outlier bounds, Pearson & Spearman correlation matrices, and missingness rates.
-- **Augmentation Need Score (0–100)**: A composite diagnostic metric derived from imbalance penalty, sample sparsity, and feature overlap.
+CSV/JSON ingestion normalizes headers and infers numeric, categorical and date columns. Profiles expose missingness, numeric summaries and categorical frequencies. Currency/percentage strings are not automatically treated as numeric.
 
-### Stage 2: Hypothesize (Candidate Generation)
-- Configures candidate tabular synthesis and oversampling algorithms tailored to the dataset's topological and statistical properties.
-- Parameter space tuning: nearest neighbor counts ($k$), sampling ratios ($\alpha$), noise perturbation variances ($\sigma$), and bandwidth multipliers ($h$).
+### Stage 2: Configure
+Choose the source dataset, explicit classification target, generator, row count and seed. Regression, ADASYN, SMOTE-Tomek, Bayesian networks and VAEs are not implemented.
 
-### Stage 3: Experiment (Controlled Empirical Trials)
-- **Strict Zero-Leakage Protocol**: Test partitions are isolated *before* any synthesis/augmentation and remain 100% untouched across all runs.
-- **Multi-Run Randomized Variance Tracking**: Evaluates means and standard deviations ($\mu \pm \sigma$) across randomized split seeds to guard against lucky splits.
-- **Universal Task Support**: Supports both **Classification** (Accuracy, Precision, Recall, F1, Per-Class Confusion Matrix) and **Continuous Regression** ($R^2$, RMSE, MAE, Pearson $r$).
-- **Multi-Model Suite**: Evaluates across Random Forest, Hist-Gradient Boosting, Logistic Regression / Ridge, Decision Trees, and $k$-NN.
+### Stage 3: Experiment
+The server creates a stratified holdout before fitting preprocessing or synthesis. Both classifiers are 3-NN. Copula/KDE/jitter use TSTR; SMOTE compares real training against real training plus generated minority rows. Provenance records source hash, split indices, parameters, schema and seed.
 
-### Stage 4: Recommend (Causal Explanations & Actionable Verdicts)
-- **Statistical Significance**: Performs two-sample paired tests ($p$-value estimation) between baseline and candidate pipelines.
-- **Trade-off & Degradation Guardrails**: Flags precision/recall cannibalization (e.g. flagging majority class precision loss $>3.5\%$).
-- **Definitive Action Verdicts**: `RECOMMENDED`, `USE WITH CAUTION`, or `NOT RECOMMENDED`.
+### Stage 4: Inspect
+Results are single-holdout `EXPLORATORY` measurements with accuracy, macro precision/recall/F1 and consistently ordered confusion matrices. They do not establish significance, causal explanations, privacy guarantees or a deployment recommendation. Grouped/temporal data requires a different splitting protocol.
 
 ---
 
@@ -115,108 +101,73 @@ DataForge includes standalone generative synthesizers capable of modeling and ge
 
 | Algorithm | Method | Key Strength |
 |---|---|---|
-| **Gaussian Copula** | Probability Integral Transform (PIT) $\to$ empirical rank CDF $\to$ standard normal mapping $\to$ positive semi-definite Cholesky factorization $\to$ inverse empirical quantile sampling | Preserves exact non-linear marginal distributions and multi-attribute Pearson/Spearman joint covariance matrices. |
+| **Gaussian Copula** | Probability Integral Transform (PIT) $\to$ empirical rank CDF $\to$ standard normal mapping $\to$ positive semi-definite Cholesky factorization $\to$ inverse empirical quantile sampling | Samples empirical numeric marginals using a regularized latent correlation matrix; classification generation is conditional on the target. |
 | **Multivariate KDE** | Gaussian kernel smoothing with Silverman's Rule of Thumb bandwidth estimator $h = 0.9 \cdot \min(\sigma, \frac{\text{IQR}}{1.34}) \cdot n^{-1/5}$ | Non-parametric; fits arbitrary multi-modal distributions without normality assumptions. |
-| **Bayesian Network** | Mutual Information Directed Acyclic Graph (DAG) structure learning $\to$ topological ordering $\to$ conditional probability sampling | Captures causal and directional conditional dependencies between discrete/binned columns. |
-| **Variational Autoencoder** | Encoder-decoder neural network parameterized by latent Gaussian space $\mathcal{N}(\mu, \sigma^2)$ | Learns complex continuous-discrete latent representations. |
 
 ---
 
 ## 📈 Tabular Augmentation Algorithms
 
-To remediate minority class deficiency, DataForge provides advanced oversampling algorithms:
-
-1. **SMOTE (Synthetic Minority Over-sampling Technique)**: Generates synthetic points along line segments connecting $k$-nearest minority neighbors in Euclidean space:
-   $$\mathbf{x}_{\text{new}} = \mathbf{x}_i + \lambda (\mathbf{x}_{zi} - \mathbf{x}_i), \quad \lambda \sim \mathcal{U}(0, 1)$$
-2. **SMOTE-NC (Nominal Continuous)**: Extends SMOTE to mixed datasets by computing continuous standard deviations and categorical overlap penalties for Euclidean distance.
-3. **ADASYN (Adaptive Synthetic)**: Weighted sampling that produces more synthetic instances for minority samples that are harder to learn (near high-density majority regions).
-4. **SMOTE-Tomek**: Two-stage pipeline that applies SMOTE generation followed by Tomek Link identification to prune borderline artifacts and eliminate decision boundary overlap.
-5. **Random Oversampling**: Balanced uniform resampling with optional Gaussian noise injection.
-6. **Gaussian Jitter Perturbation**: Controlled normal noise perturbation calibrated to feature standard deviations.
+Mixed-feature SMOTE samples the smallest class(es), excludes the target and anchor from neighbor interpolation, scales numeric distances, penalizes categorical mismatches and preserves the class label. Its generated rows augment real training rows in the benchmark. Gaussian jitter is also supported. Unsupported algorithm names are rejected rather than silently mapped to jitter.
 
 ---
 
 ## 🛡️ Statistical Fidelity & Privacy Auditing
 
-Every generated dataset is subjected to an exact statistical fidelity and privacy audit:
-
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        DATAFORGE STATISTICAL AUDIT SUITE                               │
-├────────────────────────────┬───────────────────────────────┬───────────────────────────┤
-│ Continuous Fidelity        │ Categorical Fidelity          │ Privacy & Memorization    │
-├────────────────────────────┼───────────────────────────────┼───────────────────────────┤
-│ • 2-Sample KS Test (D)     │ • Total Variation Dist (TVD)  │ • Distance to Closest     │
-│ • Wasserstein-1 (EMD)      │ • Marginal Category Prob Delta│   Record (DCR)            │
-│ • Covariance Frobenius Norm│ • Frequency Shift Diagnostics │ • Exact Match Check (0%)  │
-│ • Mean & Std Diff %        │ • Categorical Support Audit   │ • Median DCR Privacy Score│
-└────────────────────────────┴───────────────────────────────┴───────────────────────────┘
-```
-
-- **TSTR Benchmark (Train on Synthetic, Test on Real)**: Trains downstream Scikit-Learn models exclusively on synthetic data and tests them against held-out real data to compute retention percentage:
-   $$\text{TSTR Retention} = \frac{\text{Metric}_{\text{Synthetic-Trained}}}{\text{Metric}_{\text{Real-Trained}}} \times 100\%$$
+Audits report tied-value-correct KS distances, exact empirical Wasserstein-1 distances, normalized covariance differences, categorical total variation, exact row duplication and mixed-feature closest-record distances. Approximate KS p-values are unavailable for ties and small samples; missing/unsupported metrics are `null`, never perfect scores. `nonDuplicateRate` is not a memorization or privacy guarantee.
 
 ---
 
 ## 🏗️ Hybrid Architecture (Cloud & Client)
 
-DataForge utilizes a resilient hybrid architecture combining high-concurrency cloud microservices with seamless client-side execution:
+DataForge pairs a modern **React 18 + Vite 5 + Three.js / Spline** single-page application (`frontend-react/`) with a serverless **Express.js 4.21 MVC API** (`backend/`, exposed to Vercel via `api/index.js`) backed by **MongoDB Atlas**, plus resilient offline/evaluator fallbacks when running disconnected:
 
 ```
-                             ┌──────────────────────────────────────────────┐
-                             │           DataForge Mission-Control          │
-                             │       Vanilla HTML5 + CSS3 + ES2022          │
-                             │   Obsidian Dark HUD / Three.js 3D Monolith   │
-                             └──────────────────────┬───────────────────────┘
-                                                    │
-                        ┌───────────────────────────┴───────────────────────────┐
-                        ▼                                                       ▼
-        ┌───────────────────────────────┐                       ┌───────────────────────────────┐
-        │   Vercel Serverless Backend   │                       │   In-Browser Numerical Engine │
-        │    Express.js 4.21 MVC API    │                       │     Synchronous / Pyodide     │
-        │ https://data-forge-mocha...   │                       │    (Air-Gapped Local Mode)    │
-        ├───────────────────────────────┤                       ├───────────────────────────────┤
-        │ • Express router endpoints    │      Auto-Fallback    │ • Fast in-memory Cholesky     │
-        │ • Live MongoDB Atlas Mongoose │◄─────────────────────►│ • In-browser KDE & SMOTE       │
-        │ • Real-time DB ping telemetry │      When Offline     │ • Instant interactive preview │
-        │ • JWT & bcrypt authentication │                       │ • Zero data leaves browser    │
-        └───────────────┬───────────────┘                       └───────────────────────────────┘
-                        │
-                        ▼
-        ┌───────────────────────────────┐
-        │   MongoDB Atlas Cloud Cluster │
-        │ ac-wg1qqp3-shard-00-01...     │
-        ├───────────────────────────────┤
-        │ • Collections: users,         │
-        │   datasets, synthesis_jobs,   │
-        │   evaluation_reports, audits  │
-        │ • Sharded high-availability   │
-        └───────────────────────────────┘
+                             ┌───────────────────────────────────────────────────────────┐
+                             │            DataForge React SPA (frontend-react/)          │
+                             │    Vite 5 · React 18 · R3F / Three.js · Spline · GSAP     │
+                             │    Framer Motion · Anime.js · Lenis · Obsidian HUD UI     │
+                             └─────────────────────────────┬─────────────────────────────┘
+                                                           │
+                       ┌───────────────────────────────────┴───────────────────────────────────┐
+                       ▼                                                                       ▼
+       ┌───────────────────────────────────────┐                               ┌───────────────────────────────────────┐
+       │   Express.js 4.21 MVC REST API        │                               │   Client Fallback & Local Preview     │
+       │   Vercel Serverless (api/index.js)    │                               │   Resilient Evaluator Mode            │
+       │   or Local Server (backend/server.js) │                               │                                       │
+       ├───────────────────────────────────────┤       Auto-Fallback /         ├───────────────────────────────────────┤
+       │ • /api/auth, /datasets, /synthesis    │◄───── Deterministic Demo ────►│ • Seeded Customer Churn benchmark     │
+       │ • /api/evaluation, /export, /health   │       When Unauthenticated    │ • Local fallback synthesis & metrics  │
+       │ • Live MongoDB Atlas Mongoose ODM     │       or Offline              │ • Interactive 3D manifold inspection  │
+       │ • JWT Bearer + bcrypt RBAC & AuditLog │                               │ • Browser Blob CSV/JSON/SQL downloads │
+       └───────────────────┬───────────────────┘                               └───────────────────────────────────────┘
+                           │
+                           ▼
+       ┌───────────────────────────────────────┐
+       │        MongoDB Atlas Cluster          │
+       │   users · datasets · synthesisjobs    │
+       │   evaluationreports · auditlogs       │
+       └───────────────────────────────────────┘
 ```
 
-- **Cloud Mode (Default)**: Connects directly to the live deployed Vercel serverless functions at `https://data-forge-mocha.vercel.app/api/*` backed by a dedicated MongoDB Atlas cluster.
-- **Client Fallback Mode**: If network connectivity drops or the user operates in an air-gapped environment, the UI automatically switches to client-side numerical math routines without interrupting the researcher's workflow.
+- **Cloud & Local API Routing (`frontend-react/src/api/client.js`)**: Uses `VITE_API_URL` if defined; otherwise defaults to `https://data-forge-mocha.vercel.app/api` during local Vite development (`localhost` / `127.0.0.1`) and relative `/api` in production deployments (`vercel.json` rewrites `/api/(.*)` to `/api`). Vite also proxies `/api` to `http://localhost:5000` when targeting a local Express server via `VITE_API_URL=/api`.
+- **Demo mode**: Explicit illustrative mode provides a small local preview. Failed live requests never substitute fixed audit/benchmark metrics. Local API requests use the Vite proxy unless `VITE_API_URL` is explicitly set.
 
 ---
 
-## 🖥️ Mission-Control Multi-Page Application
+## 🖥️ React 18 + 3D Showcase & Workbench Application
 
-DataForge features a bespoke **Mission-Control Obsidian HUD** design aesthetic:
-- Deep obsidian backdrop (`#080b11`, `#0d131f`) with high-contrast emerald (`#10b981`), cyan (`#06b6d4`), and indigo telemetry highlights.
-- Live **MongoDB Atlas Latency Telemetry Badge** in the persistent sidebar showing real-time ping roundtrips (e.g., `ATLAS: 95ms`).
-- Technical bracketed metric counters (`[ 280 ROWS ]`, `[ 0.00% DRIFT ]`), monospace numerical readouts, and fluid micro-animations.
+DataForge features a **Synthetic Data Studio** landing experience paired with an interactive workbench (`frontend-react/`):
+- **3D & Blender Pipeline**: Scroll-driven 5-chapter Holdout Engine tour ([`Studio.jsx`](frontend-react/src/pages/Studio.jsx), [`EngineScene.jsx`](frontend-react/src/components/EngineScene.jsx)) using Blender-authored GLTF scenes (`/engine/holdout-engine.glb`, `/instruments/*.glb`, `/specimens/*.glb`) with `frameloop="demand"`, still-frame `.webp` fallbacks, a looping distribution contour study (`/engine/distribution-study.mp4`), and an interactive SVG Wasserstein shift explorer ([`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx)).
+- **Live Telemetry & Security**: Shared [`Layout.jsx`](frontend-react/src/components/Layout.jsx) shell (`studio-shell`) checks `/api/health` in workspace routes; [`client.js`](frontend-react/src/api/client.js) defaults `API_BASE` to `/api` (Vite proxy in dev, overridable via `VITE_API_URL`). All data, synthesis, evaluation, and export routes require JWT Bearer authentication and owner-scoped queries.
 
-| Page | File | Primary Function |
+| Route | Component | Primary Function |
 |---|---|---|
-| **Landing** | [`index.html`](index.html) | Product value proposition, Three.js 3D Optical Data Monolith, workflow entry point. |
-| **Auth** | [`login.html`](login.html) & [`signup.html`](signup.html) | Multi-role authentication with 1-click `⚡ Fill Admin` and `🔬 Fill Researcher` quick-fill buttons. |
-| **Dashboard** | [`dashboard.html`](dashboard.html) | Central intelligence command hub, 1-Click Benchmark Demo, real-time Atlas telemetry, dataset health radar. |
-| **Upload Studio** | [`upload.html`](upload.html) | Drag-and-drop CSV ingestion, automatic schema typing, IQR outlier detection, Need Score. |
-| **Experiment Lab** | [`experiment.html`](experiment.html) | Multi-strategy configuration, cross-validation parameters, algorithm selector. |
-| **Results Matrix** | [`results.html`](results.html) | Head-to-head evaluation matrix, held-out delta cards, confusion matrices, CSV export. |
-| **Narrative Reports**| [`reports.html`](reports.html) | Scientific narrative reports with verdicts, citations, and exportable PDF layout. |
-| **Synthesizer Lab** | [`synthesizer-lab.html`](synthesizer-lab.html) | Standalone generative studio (Copula, KDE, SMOTE) with real-time fidelity audits. |
-| **Settings** | [`settings.html`](settings.html) | Researcher profile preferences, storage quota monitoring, JSON workspace vault. |
+| `/` | [`Studio.jsx`](frontend-react/src/pages/Studio.jsx) | Synthetic Data Studio: [`StudioBookends.jsx`](frontend-react/src/pages/StudioBookends.jsx) distribution study video, 5-chapter Holdout Engine tour (`EngineScene.jsx`), and [`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx) interactive Wasserstein shift console & 3D instrument drawer (`SignatureDisplay` / `SignatureScene`). |
+| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | Drag-and-drop CSV/JSON ingestion (`UploadDropzone`), catalog search (`DatasetSearchBar`, `DatasetCatalogList`), statistical column profiling with IQR outlier bounds (`ColumnProfilerTable`), and 20-row slice previews (`PreviewRowsTable`). |
+| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Generative synthesis studio (`copula`, `kde`, `smote`, `gaussian_jitter`), interactive R3F 3D Real vs. Synthetic manifold inspection (`Manifold3DViewer`), 4-tier Fidelity & DCR audits (`privacyGuarantee: false`), and exploratory KNN holdout benchmarks (`TSTR` / `AUGMENTED_TRTR`). |
+| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | Multi-format exporter supporting RFC-4180 CSV (honoring delimiter), Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), `CodePreviewModal`, Blob downloads, and `AuditLogTable`. |
+| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | JWT authentication & RBAC portal (`LoginForm`, `SignupForm`, `PasswordStrengthMeter`, `RoleBadge`, `ProfileCard`). Retired demo logins are disabled. |
 
 ---
 
@@ -315,8 +266,8 @@ Authenticates researcher credentials and returns a signed JWT Bearer token valid
 - **Request Body**:
 ```json
 {
-  "email": "admin@dataforge.ai",
-  "password": "Admin123!"
+  "email": "operator@example.com",
+  "password": "<your-password>"
 }
 ```
 
@@ -328,7 +279,7 @@ Authenticates researcher credentials and returns a signed JWT Bearer token valid
   "user": {
     "id": "6ae09c1a899143a815319200",
     "name": "Lead Researcher",
-    "email": "admin@dataforge.ai",
+    "email": "operator@example.com",
     "role": "admin"
   }
 }
@@ -345,7 +296,7 @@ Retrieves the currently authenticated user's profile and workspace permissions.
   "user": {
     "id": "6ae09c1a899143a815319200",
     "name": "Lead Researcher",
-    "email": "admin@dataforge.ai",
+    "email": "operator@example.com",
     "role": "admin",
     "createdAt": "2026-10-27T18:00:00.000Z"
   }
@@ -509,83 +460,25 @@ Removes a synthesis job and frees stored matrix memory.
 ### 5. Statistical Fidelity & TSTR Benchmark Auditing
 
 #### `POST /api/evaluation/audit`
-Executes an exact statistical fidelity and privacy audit between real source records and generated synthetic records. Computes the continuous two-sample Kolmogorov-Smirnov test statistic ($D$), 1-Wasserstein Earth Mover's Distance, and Distance to Closest Record (DCR) privacy score.
-
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**:
-```json
-{
-  "datasetId": "6ae09e5b899143a8153192c6",
-  "syntheticJobId": "6ae0b4789ac1e085b0d6c779"
-}
-```
-*(Alternatively, you can supply inline `realData` and `syntheticData` arrays).*
-
-- **Response `200 OK`**:
-```json
-{
-  "success": true,
-  "audit": {
-    "ksTest": {
-      "averageD": 0.082,
-      "pValue": 0.74,
-      "verdict": "DISTRIBUTIONS_MATCH"
-    },
-    "wassersteinDistance": 0.041,
-    "correlationFrobeniusNorm": 0.065,
-    "privacy": {
-      "dcrScore": 0.94,
-      "exactMatches": 0,
-      "memorizationRisk": "NONE"
-    },
-    "overallFidelityScore": 92.4
-  }
-}
-```
+Requires a Bearer token. Accepts owned `datasetId` and `synthesisJobId` references, or validated `headers`, `realData` and `syntheticData` matrices. Referenced jobs must match the source dataset/schema. Returns measured fidelity fields, `exactDuplicateCount`, `nonDuplicateRate` and `privacyGuarantee: false`; unavailable statistical values are `null`.
 
 #### `POST /api/evaluation/tstr`
-Executes an empirical **Train-on-Synthetic, Test-on-Real (TSTR)** machine learning benchmark. Trains a downstream classification model solely on synthetic data and tests it against strictly held-out real data to determine empirical utility retention.
+Requires a Bearer token. Generates its own synthetic training job after splitting the real source. Existing jobs or caller-provided synthetic rows are rejected because their holdout provenance cannot be established.
 
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**:
 ```json
 {
-  "datasetId": "6ae09e5b899143a8153192c6",
-  "syntheticJobId": "6ae0b4789ac1e085b0d6c779",
-  "taskType": "classification"
+  "datasetId": "<your-owned-dataset-id>",
+  "targetCol": "Churn",
+  "taskType": "classification",
+  "modelType": "knn",
+  "algorithm": "copula",
+  "rowCount": 200,
+  "testSize": 0.25,
+  "seed": 42
 }
 ```
 
-- **Response `200 OK`**:
-```json
-{
-  "success": true,
-  "report": {
-    "baselineMetrics": {
-      "accuracy": 0.812,
-      "macroF1": 0.684,
-      "precision": 0.735,
-      "recall": 0.640
-    },
-    "syntheticTrainedMetrics": {
-      "accuracy": 0.825,
-      "macroF1": 0.718,
-      "precision": 0.742,
-      "recall": 0.695
-    },
-    "retentionScore": "104.9%",
-    "f1Delta": "+0.034 (+3.4%)",
-    "verdict": "AUGMENTATION_RECOMMENDED",
-    "confidenceInterval": "95%",
-    "confusionMatrix": {
-      "truePositive": 45,
-      "falsePositive": 12,
-      "trueNegative": 185,
-      "falseNegative": 38
-    }
-  }
-}
-```
+The response contains `data.job`, `data.fidelity`, `data.tstrBenchmark` and `data.provenance`. The benchmark verdict is `EXPLORATORY`; `benchmarkMode` is `TSTR` or `AUGMENTED_TRTR`. A missing or zero baseline produces `tstrRetention: null`. See [current contract](docs/review-fixes.md) for limits and reproducibility details.
 
 #### `GET /api/evaluation/reports`
 Lists all historical empirical evaluation and audit reports.
@@ -606,7 +499,7 @@ Discovers supported export formats, specification dialects, and MIME types.
   "success": true,
   "supportedFormats": ["csv", "json", "sql"],
   "dialects": {
-    "sql": ["postgresql", "mysql", "sqlite", "snowflake"]
+    "sql": ["postgresql"]
   }
 }
 ```
@@ -691,7 +584,7 @@ curl https://data-forge-mocha.vercel.app/api/health
 ```bash
 curl -X POST https://data-forge-mocha.vercel.app/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@dataforge.ai","password":"Admin123!"}'
+  -d '{"email":"operator@example.com","password":"<your-password>"}'
 ```
 
 ### 3. Fetch Pre-Seeded Benchmark Dataset Metadata
@@ -751,70 +644,49 @@ git clone https://github.com/AnhadMahajan/DataForge.git
 cd DataForge
 npm install
 cd backend && npm install && cd ..
+cd frontend-react && npm install && cd ..
 ```
 
-### 2. Configure Environment (`backend/.env`)
+### 2. Configure Environment (`backend/.env` & optional `frontend-react/.env`)
 ```env
 PORT=5000
 NODE_ENV=development
 MONGO_URI=mongodb+srv://<username>:<password>@cluster0.ihsxz4p.mongodb.net/dataforge?retryWrites=true&w=majority
-JWT_SECRET=dataforge_super_secure_jwt_secret_key_2026_production
-CLIENT_URL=http://localhost:3005
+JWT_SECRET=<unique-random-secret-at-least-32-characters>
+CLIENT_URL=http://localhost:5173
 ```
+During local Vite development (`localhost:5173`), `frontend-react/src/api/client.js` defaults `API_BASE` to `/api` and proxies requests to `http://localhost:5000` via `frontend-react/vite.config.js`. Set `VITE_API_URL` only when targeting an intentional remote backend. `JWT_SECRET` must be a unique random string of at least 32 characters (`backend/config/security.js` rejects published defaults).
 
-### 3. Launch Development Servers
+### 3. Launch Development Servers & Build
 ```bash
-# Option A: 1-Click Launch both Backend (5000) and Frontend (3005)
-npm run fullstack
+# Option A: Run React + Vite Frontend (http://localhost:5173)
+npm run dev
 
-# Option B: Run Backend Only
+# Option B: Run Express & MongoDB Backend Only (http://localhost:5000)
 npm run backend
+# Or with Node file watch reload:
+npm run backend:dev
 
-# Option C: Run Frontend Static Server Only
-npm start
+# Option C: Build React Production Bundle (frontend-react/dist/)
+npm run build
 ```
 
 ---
 
-## 🧪 Automated Testing & Verification
+## 🧪 Verification & Integration Checks
 
-DataForge enforces rigorous automated test coverage across both its frontend algorithms and backend Express microservices:
+### 1. React + Vite Production Bundle Verification
+Validates JSX compilation and asset resolution:
+```bash
+cd frontend-react
+npm run build
+```
 
-### 1. In-Browser / Algorithm Unit Tests (12/12 Passing)
-Verifies client-side linear algebra, positive semi-definite Cholesky factorization, Silverman's bandwidth rule, SMOTE $k$-NN geometry, Kolmogorov-Smirnov statistics, and RFC-4180 CSV parsing:
+### 2. Backend Security, API & Science Tests (`backend/tests/*.test.js`)
+Runs 35 isolated in-memory / mocked HTTP and science tests covering authentication, owner scoping, JWT secret validation, compute budgets, synthesis reproducibility, holdout isolation, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
 ```bash
 npm test
-```
-```
-✔ PASS: Vector & Matrix Operations (dot product, transpose, norm)
-✔ PASS: Cholesky Decomposition (positive semi-definite covariance)
-✔ PASS: Silverman's Rule of Thumb Bandwidth Estimator
-✔ PASS: SMOTE Interpolation & Neighborhood Sampling
-✔ PASS: Two-Sample Kolmogorov-Smirnov Test
-✔ PASS: 1-Wasserstein Earth Mover's Distance
-✔ PASS: Distance to Closest Record (DCR) Privacy Metric
-✔ PASS: RFC-4180 Streaming CSV Parser & Dirty Format Handler
-12 passed, 0 failed (100% success)
-```
-
-### 2. Backend Express & MongoDB Integration Tests (11/11 Passing)
-Verifies live Atlas database connectivity, JWT authentication guards, dataset ingestion, Copula generative synthesis, fidelity auditing, TSTR downstream benchmarks, and SQL/CSV export generation:
-```bash
-npm run backend:test
-```
-```
-✔ PASS: GET /api/health (Database connected, ping < 250ms)
-✔ PASS: POST /api/auth/register (Bcrypt salted password)
-✔ PASS: POST /api/auth/login (Signed JWT returned)
-✔ PASS: GET /api/auth/me (Bearer token authentication)
-✔ PASS: POST /api/datasets/upload (Automated schema profiling)
-✔ PASS: GET /api/datasets/:id (Metadata and preview slice)
-✔ PASS: POST /api/synthesis/run (Gaussian Copula generation)
-✔ PASS: POST /api/evaluation/audit (KS test & DCR privacy score)
-✔ PASS: POST /api/evaluation/tstr (Downstream Macro F1 retention)
-✔ PASS: POST /api/export/csv (RFC-4180 streaming format)
-✔ PASS: POST /api/export/sql (Relational DDL & INSERT batch)
-11 passed, 0 failed (100% success)
+# Equivalent aliases: npm run backend:test, node test-suite.js
 ```
 
 ---
@@ -823,58 +695,66 @@ npm run backend:test
 
 ```
 DataForge/
+├── api/
+│   └── index.js                     # Vercel serverless entrypoint exporting Express app
 ├── backend/                         # Express.js 4.21 & MongoDB Mongoose 8.9 MVC Backend
-│   ├── config/                      # Resilient MongoDB connection manager (config/db.js)
+│   ├── app.js                       # Side-effect-free createApp() with rate/compute limits & routes
+│   ├── config/                      # DB connection (db.js) & JWT/retired-user policy (security.js)
 │   ├── controllers/                 # MVC Controllers (auth, dataset, synthesis, evaluation, export)
-│   ├── docs/                        # Postman & Thunder Client test suites
+│   ├── docs/                        # Postman & Thunder Client suites
 │   ├── middlewares/                 # authMiddleware (JWT), uploadMiddleware (Multer), errorMiddleware
 │   ├── models/                      # Mongoose Models (User, Dataset, SynthesisJob, EvaluationReport, AuditLog)
 │   ├── routes/                      # Modular Express Routers (/api/health, /api/auth, /api/datasets, etc.)
-│   ├── services/                    # Synthesis (Copula, SMOTE-NC), Fidelity (KS, Wasserstein), TSTR Engine
-│   ├── scripts/                     # Seed script (backend/scripts/seed.js)
+│   ├── services/                    # Synthesis, Fidelity, TSTR/Holdout, Profiling & Input Validation
+│   ├── scripts/                     # Seed script (backend/scripts/seed.js, gated by ALLOW_DEMO_SEED)
+│   ├── tests/                       # Isolated Node test suites (api.test.js, science.test.js)
+│   ├── utils/                       # JWT helper (generateToken.js) & ownership scope (ownedResource.js)
 │   ├── Dockerfile                   # Hardened Node.js 20 Alpine production container
 │   ├── package.json                 # Backend dependencies & scripts
-│   ├── render.yaml                  # 1-Click Render Cloud deployment blueprint
-│   ├── server.js                    # Express application entrypoint (Port 5000)
-│   └── test-backend.js              # Integration test suite (11/11 tests passing)
+│   ├── render.yaml                  # Render Cloud deployment blueprint
+│   ├── server.js                    # Express listener & MongoDB connection bootstrap (Port 5000)
+│   └── test-backend.js              # Forwards to node --test backend/tests/*.test.js
 │
-├── frontend/                        # Production Web Application (Port 3005)
-│   ├── css/                         # Obsidian HUD variables, base, components & page stylesheets
-│   ├── js/                          # Application logic
-│   │   ├── components/              # 3D canvas, charts, command palette, dropzone, sidebar, toast, tables
-│   │   ├── pages/                   # Landing, dashboard, synthesizer-lab, upload, results, reports, settings
-│   │   ├── services/                # api.js (Express client), auth.js, pipeline.js, dataset.js, storage.js
-│   │   ├── utils/                   # Linear algebra, statistical math, CSV parser, DOM helpers, validation
-│   │   └── vendor/                  # Three.js & GLTFLoader for 3D Monolith rendering
-│   ├── images/                      # Project screenshots & visual assets
-│   ├── models/                      # 3D Optical Data Monolith asset (optical_data_monolith.glb)
-│   ├── index.html                   # 3D Monolith Cinematic Landing Page
-│   ├── dashboard.html               # Main Workspace overview & 1-Click Benchmark Demo
-│   ├── synthesizer-lab.html         # Generative Tabular Synthesis & TSTR Studio
-│   ├── upload.html                  # Dataset Ingestion & Schema Profiler
-│   ├── results.html                 # Downstream ML Benchmarks & Lift Matrix
-│   ├── reports.html                 # Compliance Audit Reports & Multi-Format Exporter
-│   ├── settings.html                # Engine Configuration & Cloud Endpoint settings
-│   ├── login.html                   # User Authentication with 1-Click Quick Fill buttons
-│   └── signup.html                  # User Registration & RBAC selection
+├── docs/
+│   ├── holdout-storyboard.jpg       # Storyboard reference
+│   └── review-fixes.md              # Current security, science & rollout specification
 │
-├── dev-server.js                    # Zero-dependency local Node.js static dev server (Port 3005)
-├── package.json                     # Root orchestrator ("npm run fullstack", "dev", "backend", "test")
+├── frontend-react/                  # Vite 5 + React 18 SPA & Synthetic Data Studio (Port 5173)
+│   ├── public/
+│   │   ├── engine/                  # Holdout engine GLB, chapter WebPs & distribution-study.mp4
+│   │   ├── instruments/             # Workbench instrument GLBs & WebPs (profile, generate, export)
+│   │   ├── scenes/                  # particle-sphere.splinecode
+│   │   └── specimens/               # Specimen GLBs & SVGs (distribution, holdout, matrix)
+│   ├── src/
+│   │   ├── api/client.js            # Fetch wrapper, JWT storage & /api routing
+│   │   ├── components/              # Layout, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, three/, ui/
+│   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, exports/, auth/, showcase/
+│   │   ├── App.jsx                  # React Router routes (/, /auth, /datasets, /synthesizer, /exports)
+│   │   ├── studio.css               # Studio design system & layout styles
+│   │   └── main.jsx                 # React 18 root mount
+│   ├── tools/                       # Blender Python asset build/render scripts (*.py)
+│   ├── index.html                   # SPA entry HTML
+│   ├── package.json                 # React, R3F, Drei, Three, Spline, GSAP, Lenis, Framer Motion, Anime.js
+│   ├── README.md                    # Frontend module & architecture documentation
+│   └── vite.config.js               # Vite /api proxy to localhost:5000
+│
+├── MEMORY.md                        # Persistent project architecture & memory summary
+├── package.json                     # Root orchestrator scripts ("dev", "backend", "build", "test")
 ├── render.yaml                      # Root Render.com Blueprint configuration
-├── start-backend.bat                # 1-Click launcher for Express & MongoDB
-├── start-fullstack.bat              # 1-Click launcher for Backend + Frontend simultaneously
-├── test-suite.js                    # End-to-end frontend algorithm test suite (12/12 passing)
-└── vercel.json                      # Vercel deployment configuration pointing to frontend/ & /api rewrites
+├── README.md                        # Main platform documentation
+├── test-suite.js                    # Forwards to node --test backend/tests/*.test.js
+└── vercel.json                      # Vercel config building frontend-react/dist & rewriting /api/*
 ```
 
 ---
 
-## 🔒 Scientific Integrity Guarantees
+## 🔒 Scientific Integrity and Limits
 
-- **Zero Test Contamination**: Test splits are partitioned *before* candidate generation and never exposed to synthesizers or oversamplers.
-- **Variance Disclosure**: Every performance metric is reported with variance ($\mu \pm \sigma$) across multi-seed evaluations to prevent selective reporting.
-- **Conservative Recommendations**: Candidate strategies must outperform baselines with statistical confidence ($p < 0.05$) and maintain majority precision before receiving a `RECOMMENDED` verdict.
-- **Privacy Assurance**: The Distance to Closest Record (DCR) audit guarantees $0\%$ exact row duplication and zero training set memorization leak.
+- Holdout rows are isolated before synthesis and preprocessing in the benchmark service.
+- Single-holdout results are exploratory, not statistically significant recommendations.
+- Exact duplication and closest-record distances are diagnostics, not privacy guarantees.
+- Historical reports without version-2 split provenance are returned as `LEGACY_UNVERIFIED`.
+- The complete contract, tests and deployment migration checklist are in [review-fixes.md](docs/review-fixes.md).
 
 ---
 

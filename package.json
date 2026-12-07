@@ -1,7 +1,7 @@
 {
   "name": "dataforge",
   "version": "1.0.0",
-  "description": "DataForge — Synthetic Data Intelligence Engine",
+  "description": "DataForge \u2014 Synthetic Data Intelligence Engine",
   "type": "module",
   "scripts": {
     "start": "npm run backend",
@@ -14,7 +14,7 @@
     "backend:test": "node backend/test-backend.js",
     "backend:seed": "node backend/scripts/seed.js",
     "build": "npm --prefix frontend-react run build",
-    "test": "node test-suite.js"
+    "test": "node --test backend/tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

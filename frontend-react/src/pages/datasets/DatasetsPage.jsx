@@ -152,7 +152,7 @@ export default function DatasetsPage() {
         <span className="datasets-eyebrow">Datasets</span>
         <div className="datasets-title-row">
           <div>
-            <h1 className="datasets-title">Datasets and schema profiler</h1>
+            <h1 className="datasets-title">Dataset library</h1>
             <p className="datasets-subtitle">
               Ingest raw CSV or JSON data, run automated schema profiling, inspect distributions,
               and preview tabular matrices before synthesis.
@@ -168,7 +168,7 @@ export default function DatasetsPage() {
         </div>
       </div>
 
-      {/* 1. Upload Dropzone */}
+      <div className="library-intake"><section className="intake-upload"><h2>Import a table</h2>
       <UploadDropzone
         onUpload={handleUpload}
         isUploading={isUploading}
@@ -176,7 +176,7 @@ export default function DatasetsPage() {
         uploadSuccess={uploadSuccess}
       />
 
-      {/* 2. Dataset Search & Catalog Controls */}
+      </section><section className="intake-catalog">
       <DatasetSearchBar
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
@@ -203,7 +203,7 @@ export default function DatasetsPage() {
         />
       </div>
 
-      {/* 4. Column Profiler Table */}
+      </section></div>
       {selectedDataset && (
         <ColumnProfilerTable
           columns={selectedDataset.columns || []}

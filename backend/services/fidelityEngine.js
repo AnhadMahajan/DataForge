@@ -1,241 +1,155 @@
-/**
- * DataForge — Multi-Axis Fidelity & Privacy Auditing Engine
- * Architecture: Service Layer (Assigned to: Person 1 / Lead Architect)
- * Metrics: 2-Sample Kolmogorov-Smirnov, Wasserstein-1 (EMD), Frobenius Covariance, DCR Privacy Score
- */
-
-// Kolmogorov-Smirnov 2-sample test calculation
-function computeTwoSampleKS(sample1, sample2) {
-  const n1 = sample1.length;
-  const n2 = sample2.length;
-  if (n1 === 0 || n2 === 0) return { dStat: 0, pVal: 1, passed: true };
-
-  const s1 = [...sample1].sort((a, b) => a - b);
-  const s2 = [...sample2].sort((a, b) => a - b);
-
-  let i = 0;
-  let j = 0;
-  let maxD = 0;
-
-  while (i < n1 && j < n2) {
-    const v1 = s1[i];
-    const v2 = s2[j];
-    if (v1 <= v2) i++;
-    if (v2 <= v1) j++;
-
-    const cdf1 = i / n1;
-    const cdf2 = j / n2;
-    const diff = Math.abs(cdf1 - cdf2);
-    if (diff > maxD) maxD = diff;
+import { validateMatrix, resolveSchema, checkWork } from './inputValidation.js';
+import { parseNumeric, isMissing } from './profilingService.js';
+export function computeTwoSampleKS(a, b) {
+  if (!a.length || !b.length) return {
+    dStat: null,
+    pVal: null,
+    passed: null
+  };
+  const x = [...a].sort((a, b) => a - b),
+    y = [...b].sort((a, b) => a - b);
+  let i = 0,
+    j = 0,
+    dStat = 0;
+  while (i < x.length || j < y.length) {
+    const value = Math.min(x[i] ?? Infinity, y[j] ?? Infinity);
+    while (i < x.length && x[i] === value) i++;
+    while (j < y.length && y[j] === value) j++;
+    dStat = Math.max(dStat, Math.abs(i / x.length - j / y.length));
   }
-
-  // Asymptotic p-value approximation for 2-sample KS
-  const en = Math.sqrt((n1 * n2) / (n1 + n2));
-  const lambda = (en + 0.12 + 0.11 / en) * maxD;
-
-  let pVal = 0;
-  if (lambda > 0.05) {
-    let sum = 0;
-    for (let k = 1; k <= 20; k++) {
-      const term = Math.pow(-1, k - 1) * Math.exp(-2 * k * k * lambda * lambda);
-      sum += term;
-      if (Math.abs(term) < 1e-6) break;
+  // Continuous-distribution asymptotics are not calibrated for ties or tiny samples.
+  const ties = new Set([...x, ...y]).size < x.length + y.length;
+  let pVal = null;
+  if (!ties && Math.min(x.length, y.length) >= 20) {
+    const en = Math.sqrt(x.length * y.length / (x.length + y.length));
+    const lambda = (en + .12 + .11 / en) * dStat;
+    if (lambda < .2) pVal = 1;else {
+      let sum = 0;
+      for (let k = 1; k <= 100; k++) sum += (-1) ** (k - 1) * Math.exp(-2 * k * k * lambda * lambda);
+      pVal = Math.max(0, Math.min(1, 2 * sum));
     }
-    pVal = Math.min(Math.max(2.0 * sum, 0.0), 1.0);
-  } else {
-    pVal = 1.0;
   }
-
   return {
-    dStat: Number(maxD.toFixed(4)),
-    pVal: Number(pVal.toFixed(4)),
-    passed: pVal >= 0.05,
+    dStat,
+    pVal,
+    passed: pVal === null ? null : pVal >= .05
   };
 }
-
-// 1-Wasserstein Distance (Earth Mover's Distance)
-function computeWasserstein1D(sample1, sample2) {
-  const n1 = sample1.length;
-  const n2 = sample2.length;
-  if (n1 === 0 || n2 === 0) return 0;
-
-  const s1 = [...sample1].sort((a, b) => a - b);
-  const s2 = [...sample2].sort((a, b) => a - b);
-
-  const numQuantiles = 100;
-  let totalDist = 0;
-  for (let q = 1; q <= numQuantiles; q++) {
-    const p = q / numQuantiles;
-    const idx1 = Math.min(Math.floor(p * n1), n1 - 1);
-    const idx2 = Math.min(Math.floor(p * n2), n2 - 1);
-    totalDist += Math.abs(s1[idx1] - s2[idx2]);
+export function computeWasserstein1D(a, b) {
+  if (!a.length || !b.length) return null;
+  const x = [...a].sort((a, b) => a - b),
+    y = [...b].sort((a, b) => a - b);
+  let i = 0,
+    j = 0,
+    last = Math.min(x[0], y[0]),
+    area = 0;
+  while (i < x.length || j < y.length) {
+    const v = Math.min(x[i] ?? Infinity, y[j] ?? Infinity);
+    area += Math.abs(i / x.length - j / y.length) * (v - last);
+    while (i < x.length && x[i] === v) i++;
+    while (j < y.length && y[j] === v) j++;
+    last = v;
   }
-
-  return Number((totalDist / numQuantiles).toFixed(4));
+  return area;
 }
-
-// Frobenius norm of covariance matrix difference
-function computeCovarianceFrobenius(realMatrix, synthMatrix) {
-  const K = realMatrix[0]?.length || 0;
-  if (K === 0) return 0;
-
-  function calcCov(matrix) {
-    const N = matrix.length;
-    const means = Array(K).fill(0);
-    for (let r = 0; r < N; r++) {
-      for (let c = 0; c < K; c++) {
-        means[c] += matrix[r][c];
-      }
-    }
-    for (let c = 0; c < K; c++) means[c] /= N || 1;
-
-    const cov = Array.from({ length: K }, () => Array(K).fill(0));
-    for (let r = 0; r < N; r++) {
-      for (let i = 0; i < K; i++) {
-        for (let j = 0; j <= i; j++) {
-          const prod = (matrix[r][i] - means[i]) * (matrix[r][j] - means[j]);
-          cov[i][j] += prod;
-          if (i !== j) cov[j][i] += prod;
+const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+function covariance(matrix) {
+  if (matrix.length < 2 || !matrix[0].length) return null;
+  const means = matrix[0].map((_, c) => avg(matrix.map(r => r[c])));
+  return means.map((_, i) => means.map((_, j) => matrix.reduce((sum, r) => sum + (r[i] - means[i]) * (r[j] - means[j]), 0) / (matrix.length - 1)));
+}
+export async function auditDatasetFidelity({
+  headers,
+  realData,
+  syntheticData,
+  schema
+}) {
+  validateMatrix(headers, realData, 'realData');
+  validateMatrix(headers, syntheticData, 'syntheticData');
+  checkWork(realData.length * syntheticData.length * headers.length + (realData.length + syntheticData.length) * headers.length ** 2);
+  const columns = resolveSchema(headers, realData, schema);
+  resolveSchema(headers, syntheticData, columns);
+  const numeric = columns.map((c, i) => c.dataType === 'numeric' ? i : -1).filter(i => i >= 0);
+  const stats = numeric.map(i => {
+    const values = realData.map(r => parseNumeric(r[i])).filter(v => v !== null);
+    const mean = avg(values) ?? 0;
+    const std = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(values.length - 1, 1)) || 1;
+    return {
+      i,
+      mean,
+      std
+    };
+  });
+  const columnMetrics = columns.map((col, i) => {
+    const missingReal = realData.filter(r => isMissing(r[i])).length / realData.length;
+    const missingSynthetic = syntheticData.filter(r => isMissing(r[i])).length / syntheticData.length;
+    if (col.dataType !== 'numeric') {
+      const frequencies = rows => {
+        const m = new Map();
+        for (const r of rows) {
+          const key = JSON.stringify(r[i]);
+          m.set(key, (m.get(key) ?? 0) + 1 / rows.length);
         }
-      }
+        return m;
+      };
+      const a = frequencies(realData),
+        b = frequencies(syntheticData);
+      const totalVariation = [...new Set([...a.keys(), ...b.keys()])].reduce((s, k) => s + Math.abs((a.get(k) ?? 0) - (b.get(k) ?? 0)), 0) / 2;
+      return {
+        column: col.name,
+        dataType: col.dataType,
+        totalVariation,
+        missingReal,
+        missingSynthetic
+      };
     }
-    for (let i = 0; i < K; i++) {
-      for (let j = 0; j < K; j++) {
-        cov[i][j] /= Math.max(N - 1, 1);
-      }
-    }
-    return cov;
-  }
-
-  const covReal = calcCov(realMatrix);
-  const covSynth = calcCov(synthMatrix);
-
-  let frobSq = 0;
-  for (let i = 0; i < K; i++) {
-    for (let j = 0; j < K; j++) {
-      const diff = covReal[i][j] - covSynth[i][j];
-      frobSq += diff * diff;
-    }
-  }
-
-  return Number(Math.sqrt(frobSq).toFixed(4));
-}
-
-// Distance to Closest Record (DCR) Privacy Score
-function computeDcrPrivacy(realData, synthData, numericIndices) {
-  const K = numericIndices.length;
-  if (K === 0 || realData.length === 0 || synthData.length === 0) {
-    return { dcrScore: 1.0, zeroMemorizationRate: 100 };
-  }
-
-  // Calculate feature standard deviations for normalized Euclidean distance
-  const stds = numericIndices.map((colIdx) => {
-    const vals = realData.map((r) => Number(r[colIdx])).filter((v) => !isNaN(v));
-    const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
-    const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(vals.length - 1, 1);
-    return Math.sqrt(variance) || 1.0;
-  });
-
-  let minDcrTotal = 0;
-  let exactDuplicates = 0;
-
-  for (let s = 0; s < synthData.length; s++) {
-    const sRow = synthData[s];
-    let minDistance = Infinity;
-
-    for (let r = 0; r < realData.length; r++) {
-      const rRow = realData[r];
-      let distSq = 0;
-      for (let k = 0; k < K; k++) {
-        const colIdx = numericIndices[k];
-        const diff = (Number(sRow[colIdx] || 0) - Number(rRow[colIdx] || 0)) / stds[k];
-        distSq += diff * diff;
-      }
-      const dist = Math.sqrt(distSq);
-      if (dist < minDistance) minDistance = dist;
-    }
-
-    if (minDistance < 1e-4) exactDuplicates++;
-    minDcrTotal += minDistance;
-  }
-
-  const avgDcr = minDcrTotal / synthData.length;
-  const zeroMemorizationRate = Number((((synthData.length - exactDuplicates) / synthData.length) * 100).toFixed(1));
-
-  return {
-    dcrScore: Number(avgDcr.toFixed(4)),
-    zeroMemorizationRate,
-  };
-}
-
-/**
- * Audit comprehensive synthetic dataset fidelity & privacy
- */
-export async function auditDatasetFidelity({ headers, realData, syntheticData }) {
-  if (!realData.length || !syntheticData.length) {
-    throw new Error('Real or synthetic dataset is empty');
-  }
-
-  // Determine numeric columns
-  const numericIndices = [];
-  headers.forEach((h, colIdx) => {
-    const realVal = Number(realData[0][colIdx]);
-    const synthVal = Number(syntheticData[0][colIdx]);
-    if (!isNaN(realVal) && !isNaN(synthVal)) {
-      numericIndices.push(colIdx);
-    }
-  });
-
-  const columnMetrics = [];
-  let totalPVal = 0;
-  let passedCount = 0;
-  let totalWasserstein = 0;
-
-  // Real & Synth normalized matrices for Frobenius norm
-  const realNumericMatrix = [];
-  const synthNumericMatrix = [];
-
-  for (let r = 0; r < realData.length; r++) {
-    realNumericMatrix.push(numericIndices.map((c) => Number(realData[r][c]) || 0));
-  }
-  for (let s = 0; s < syntheticData.length; s++) {
-    synthNumericMatrix.push(numericIndices.map((c) => Number(syntheticData[s][c]) || 0));
-  }
-
-  numericIndices.forEach((colIdx) => {
-    const colName = headers[colIdx];
-    const realColVals = realData.map((r) => Number(r[colIdx])).filter((v) => !isNaN(v));
-    const synthColVals = syntheticData.map((s) => Number(s[colIdx])).filter((v) => !isNaN(v));
-
-    const ks = computeTwoSampleKS(realColVals, synthColVals);
-    const w1 = computeWasserstein1D(realColVals, synthColVals);
-
-    totalPVal += ks.pVal;
-    if (ks.passed) passedCount++;
-    totalWasserstein += w1;
-
-    columnMetrics.push({
-      column: colName,
+    const a = realData.map(r => parseNumeric(r[i])).filter(v => v !== null);
+    const b = syntheticData.map(r => parseNumeric(r[i])).filter(v => v !== null);
+    const ks = computeTwoSampleKS(a, b);
+    return {
+      column: col.name,
+      dataType: 'numeric',
       ksStat: ks.dStat,
       ksPVal: ks.pVal,
-      wasserstein: w1,
       passed: ks.passed,
-    });
+      wasserstein: computeWasserstein1D(a, b),
+      missingReal,
+      missingSynthetic
+    };
   });
-
-  const ksPValueMean = numericIndices.length > 0 ? Number((totalPVal / numericIndices.length).toFixed(4)) : 1.0;
-  const ksPassedFraction = numericIndices.length > 0 ? Number((passedCount / numericIndices.length).toFixed(2)) : 1.0;
-  const wassersteinMean = numericIndices.length > 0 ? Number((totalWasserstein / numericIndices.length).toFixed(4)) : 0.0;
-  const covarianceFrobeniusNorm = computeCovarianceFrobenius(realNumericMatrix, synthNumericMatrix);
-  const { dcrScore, zeroMemorizationRate } = computeDcrPrivacy(realData, syntheticData, numericIndices);
-
+  const normalized = rows => rows.filter(r => numeric.every(i => parseNumeric(r[i]) !== null)).map(r => stats.map(s => (parseNumeric(r[s.i]) - s.mean) / s.std));
+  const a = covariance(normalized(realData)),
+    b = covariance(normalized(syntheticData));
+  const covarianceFrobeniusNorm = a && b ? Math.sqrt(a.reduce((sum, row, i) => sum + row.reduce((s, v, j) => s + (v - b[i][j]) ** 2, 0), 0)) : null;
+  const realRows = new Set(realData.map(r => JSON.stringify(r)));
+  const exactDuplicateCount = syntheticData.filter(r => realRows.has(JSON.stringify(r))).length;
+  const scales = new Map(stats.map(s => [s.i, s.std]));
+  let totalDistance = 0;
+  for (const synth of syntheticData) {
+    let closest = Infinity;
+    for (const real of realData) {
+      let distance = 0;
+      for (let i = 0; i < headers.length; i++) {
+        const sm = isMissing(synth[i]),
+          rm = isMissing(real[i]);
+        if (sm || rm) distance += sm === rm ? 0 : 1;else if (scales.has(i)) distance += ((parseNumeric(synth[i]) - parseNumeric(real[i])) / scales.get(i)) ** 2;else distance += synth[i] === real[i] ? 0 : 1;
+      }
+      closest = Math.min(closest, Math.sqrt(distance / headers.length));
+    }
+    totalDistance += closest;
+  }
+  const measured = columnMetrics.filter(m => m.ksPVal !== null && m.ksPVal !== undefined);
   return {
-    ksPValueMean,
-    ksPassedFraction,
-    wassersteinMean,
+    ksPValueMean: avg(measured.map(m => m.ksPVal)),
+    ksPassedFraction: measured.length ? measured.filter(m => m.passed).length / measured.length : null,
+    ksEvaluatedColumns: measured.length,
+    wassersteinMean: avg(columnMetrics.map(m => m.wasserstein).filter(v => v !== null && v !== undefined)),
     covarianceFrobeniusNorm,
-    dcrPrivacyScore: dcrScore,
-    zeroMemorizationRate,
-    columnMetrics,
+    dcrPrivacyScore: totalDistance / syntheticData.length,
+    distanceMethod: 'root-mean-square standardized numeric / categorical mismatch',
+    exactDuplicateCount,
+    nonDuplicateRate: 100 * (1 - exactDuplicateCount / syntheticData.length),
+    privacyGuarantee: false,
+    columnMetrics
   };
 }

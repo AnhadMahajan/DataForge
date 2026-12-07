@@ -9,53 +9,35 @@
 
 ## 📌 Project Identity
 - **Name:** DataForge (Tabular Synthetic Data & Augmentation Intelligence Platform)
-- **Tech Stack:** Express.js 4.21, Mongoose 8.9 (MongoDB), Node.js v20+, JavaScript ES6, HTML5, Vanilla CSS, Three.js, Pyodide WebAssembly.
+- **Tech Stack:** Express.js 4.21, Mongoose 8.9 (MongoDB Atlas), Node.js v20+, React 18.3, Vite 5.4, React Router 6, Three.js / React Three Fiber / Drei, `@splinetool/react-spline`, GSAP + ScrollTrigger + Lenis, Framer Motion, Anime.js.
 - **Ports:**
-  - Frontend Web Server: `http://localhost:3005`
+  - Frontend Dev Server (Vite): `http://localhost:5173` (with `/api` proxy to port `5000`)
   - Express.js & MongoDB MVC Backend: `http://localhost:5000` (API Health: `http://localhost:5000/api/health`)
 
 - **Deployment & Cloud Hosting:**
-  - Vercel App: Linked via GitHub (`AnhadMahajan/DataForge` on `main`)
-  - Express Backend Deployment: Render Web Service via `backend/render.yaml` or Docker container via `backend/Dockerfile`
-  - Cloud Database: MongoDB Atlas free tier cluster
-  - Cloud Execution Mode: Hybrid architecture with auto-fallback to In-Browser Pyodide WebAssembly when server is offline or unreachable.
+  - Vercel App: Linked via GitHub (`AnhadMahajan/DataForge` on `main`), builds `frontend-react/dist` via `vercel.json` and exposes `api/index.js` serverless Express bridge at `/api/*` (`https://data-forge-mocha.vercel.app`)
+  - Express Backend Deployment: Render Web Service via `backend/render.yaml` / `render.yaml` or Docker container via `backend/Dockerfile`
+  - Cloud Database: MongoDB Atlas cluster
+  - Client API Routing: `frontend-react/src/api/client.js` defaults `API_BASE` to `/api` (proxied to `http://localhost:5000` in Vite dev, overridable via `VITE_API_URL`), with authenticated owner-scoped requests required across all data, synthesis, evaluation, and export routes.
 
 ---
 
 ## 🎯 Architecture Summary
-1. **Dispatcher (`js/services/pipeline.js`)**: Decouples UI from runtime; probes Express backend on `http://localhost:5000`, syncs JWT tokens, and seamlessly falls back to Pyodide WebAssembly with zero install.
-2. **Scikit-Learn ML Engines**:
-   - Classification: `RandomForestClassifier`, `HistGradientBoostingClassifier`, `LogisticRegression`, `DecisionTreeClassifier`, `KNeighborsClassifier`.
-   - Regression: `RandomForestRegressor`, `HistGradientBoostingRegressor`, `Ridge`, `DecisionTreeRegressor`, `KNeighborsRegressor`.
-3. **Controlled Augmentation Protocols**:
-   - SMOTE, ADASYN, SMOTE-Tomek, Random Oversampling with Gaussian Jitter, Feature Noise Injection.
-   - **Zero Leakage**: Test partition is strictly isolated *before* augmentation and never augmented.
-4. **4-Tier Statistical Fidelity & Privacy Audit**:
-   - 2-Sample Kolmogorov-Smirnov ($D, p$)
-   - Wasserstein-1 Distance (Earth Mover's)
-   - Frobenius Covariance Norm ($\|\Sigma_{\text{real}} - \Sigma_{\text{synth}}\|_F$)
-   - Distance to Closest Record (DCR) Privacy Score
-5. **3D Optical Data Monolith Cinematic Landing Engine (`models/optical_data_monolith.glb`, `js/pages/landing.js`)**:
-   - Modeled in Blender (`3.2 x 1.0 x 4.8` slab) featuring 4-segment precision chamfered bevels (`OpticalMonolith_Glass`), a bead-blasted dark titanium pedestal (`TitaniumPedestal`), and an internal multivariate data lattice.
-   - Real-time 3D raycasting with `distanceToPoint(nodeWorldPos)` detection radius and hairline HUD tooltip with Web Audio acoustic ticks.
-6. **Express.js & MongoDB MVC Architecture (Phase 2 Continuous Evaluation)**:
-   - **Backend Engine Port:** `http://localhost:5000` (API Health: `/api/health`)
-   - **Database:** MongoDB (`mongodb://localhost:27017/dataforge` or MongoDB Atlas Cluster)
-   - **MVC File Hierarchy**:
-     - `config/`: `db.js` (Mongoose connection & retry handler)
-     - `models/`: `User.js` (P2), `Dataset.js` (P3), `SynthesisJob.js` (P1), `EvaluationReport.js` (P1), `AuditLog.js` (P4)
-     - `controllers/`: `authController.js` (P2), `datasetController.js` (P3), `synthesisController.js` (P1), `evaluationController.js` (P1), `exportController.js` (P4)
-     - `routes/`: `authRoutes.js`, `datasetRoutes.js`, `synthesisRoutes.js`, `evaluationRoutes.js`, `exportRoutes.js`, `healthRoutes.js`
-     - `middlewares/`: `authMiddleware.js`, `uploadMiddleware.js`, `errorMiddleware.js`
-     - `services/`: `synthesisEngine.js`, `fidelityEngine.js`, `tstrEngine.js`, `profilingService.js`
-     - `docs/`: `DataForge_API_Collection.json` (Thunder Client) & `DataForge_Postman_Collection.json` (Postman)
-   - **Git Activity & Branch Isolation (10+ Pushes Each)**:
-     - P1 (User): `feature/core-synthesis-tstr-engine` (12 commits)
-     - P2 (Teammate 2): `feature/auth-security-rbac` (10 commits)
-     - P3 (Teammate 3): `feature/dataset-ingestion-profiling` (10 commits)
-     - P4 (Teammate 4): `feature/export-audit-deployment` (10 commits)
-   - **Continuous Evaluation Phase 2 Verification**:
-     - All 4 PRs merged into `main`.
-     - Frontend-backend unified integration verified: `node test-suite.js` (12/12 suites PASS), `node backend/test-backend.js` (11/11 tests PASS).
-     - Dead code, pycache, and temporary screenshot artifacts purged.
-     - Cloud deployment ready via `backend/render.yaml` and `backend/Dockerfile`.
+1. **React 18 + Vite 5 Frontend (`frontend-react/`)**:
+   - **Synthetic Data Studio (`/`, `pages/Studio.jsx`)**: Features `StudioBookends` (looping `/engine/distribution-study.mp4` contour study), a 5-chapter Holdout Engine scroll tour scrubbing Blender-authored `/engine/holdout-engine.glb` (`EngineScene.jsx` with `frameloop="demand"` & `.webp` stills), and `EvidenceRoom.jsx` (72-point Wasserstein shift console & 3D instrument drawer `/instruments/*.glb` via `SignatureDisplay` / `SignatureScene`). Blender generator scripts live in `frontend-react/tools/*.py`.
+   - **Datasets & Schema Profiler (`/datasets`, `pages/datasets/DatasetsPage.jsx`)**: Drag-and-drop CSV/JSON upload, search & catalog management, IQR outlier/missingness column profiling, and 20-row previews.
+   - **Synthesizer & Holdout Lab (`/synthesizer`, `pages/synthesizer/SynthesizerPage.jsx` + `Manifold3DViewer.jsx`)**: Runs `copula`, `kde`, `smote`, and `gaussian_jitter`, renders interactive 3D Real vs. Synthetic latent manifolds, audits KS/Wasserstein/DCR (`privacyGuarantee: false`), and executes `knn`-only exploratory holdout benchmarks (`TSTR` / `AUGMENTED_TRTR`).
+   - **Exports & Audit (`/exports`, `pages/exports/ExportsPage.jsx`)**: RFC-4180 CSV, Structured JSON, and PostgreSQL-only SQL DDL/DML exports (`DROP TABLE` opt-in) with `CodePreviewModal` and `AuditLogTable`.
+   - **Auth & RBAC (`/auth`, `pages/auth/AuthPage.jsx`)**: JWT authentication, password strength meter, and RBAC role badges (`admin`, `researcher`, `data_scientist`, `user`). Retired demo logins (`admin@dataforge.ai`, `researcher@dataforge.ai`) are blocked.
+2. **Generative Synthesis & Evaluation Suite (`backend/services/`)**:
+   - `synthesisEngine.js` & `inputValidation.js`: Supports `copula`, `kde`, `smote`, `gaussian_jitter` with cell/row/byte/work budgets (`100` cols, `500k` cells, `10k` rows, `2 MiB`).
+   - `tstrEngine.js`: Single-holdout `knn`-only `EXPLORATORY` benchmark (`TSTR` for density generators, `AUGMENTED_TRTR` for SMOTE) with v2 split provenance.
+3. **4-Tier Statistical Fidelity & Privacy Audit (`fidelityEngine.js`)**:
+   - 2-Sample Kolmogorov-Smirnov (handles ties; `p = null` on ties or $n < 20$)
+   - Exact empirical CDF Wasserstein-1 Distance
+   - Frobenius Covariance Norm (complete numeric rows standardized by real-data scales)
+   - Distance to Closest Record (DCR) & full-row `exactDuplicateCount` (`privacyGuarantee: false`)
+4. **Express.js & MongoDB MVC Architecture (`backend/` + `api/index.js`)**:
+   - **App & Security (`backend/app.js`, `backend/config/security.js`, `backend/utils/ownedResource.js`)**: Side-effect-free `createApp()`, strict `JWT_SECRET` ($\ge 32$ chars, no defaults), global/auth/compute rate limiters, 2-request compute concurrency cap, and strict owner-scoped access across all routes.
+   - **MVC File Hierarchy**: `config/`, `models/`, `controllers/`, `routes/`, `middlewares/`, `services/`, `utils/`, `tests/` (`35/35` passing via `npm test`).
+   - **Verification**: `npm test` (`35/35` passing) and `cd frontend-react && npm run build` (`2,216` modules) verified on 2026-12-07. See `docs/review-fixes.md`.

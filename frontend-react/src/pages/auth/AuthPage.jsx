@@ -73,17 +73,16 @@ export default function AuthPage() {
     <div className="auth-page">
       <header className="auth-header">
         <span className="auth-eyebrow">Account</span>
-        <h1 className="auth-title">Authentication and access control</h1>
+        <h1 className="auth-title">Workspace access</h1>
         <p className="auth-subtitle">
-          JWT bearer authentication and role-based access control for DataForge synthesis pipelines,
-          dataset profiling, and compliance audit trails.
+          Sign in to manage your datasets, run experiments, and export your results.
         </p>
       </header>
 
       {checkingSession ? (
         <div className="auth-card auth-loading-state">
           <Loader2 size={24} color="#10b981" className="auth-spinner" />
-          <span>Verifying JWT session against /api/auth/me...</span>
+          <span>Checking your session…</span>
         </div>
       ) : user ? (
         <ProfileCard user={user} onLogout={handleLogout} />

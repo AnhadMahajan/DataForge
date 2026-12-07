@@ -7,6 +7,10 @@ import mongoose from 'mongoose';
 
 const synthesisJobSchema = new mongoose.Schema(
   {
+    columnSchema: [mongoose.Schema.Types.Mixed],
+    targetColumn: String,
+    taskType: String,
+    provenance: mongoose.Schema.Types.Mixed,
     name: {
       type: String,
       required: [true, 'Synthesis job name is required'],

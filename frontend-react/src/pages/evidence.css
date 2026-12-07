@@ -1,0 +1,67 @@
+.engine-stage{background:radial-gradient(ellipse at 73% 38%,#53615b 0,#303b38 28%,#1a2222 54%,#111717 85%)}.engine-stage::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-2;background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#ffffff06 calc(12.5% - 1px) 12.5%)}.engine-travel{position:absolute;bottom:0;height:3px;background:#303735;left:0;right:0}.engine-travel i{display:block;height:100%;background:#e9a45f;transform-origin:left}.engine-nav button{min-height:44px}.engine-stage .engine-meta button{min-height:40px}
+@media(min-width:761px){.engine-visual{inset:2% -5% 5% 29%}.engine-caption{width:36%;top:47%}.engine-caption h2{font-size:clamp(62px,7.2vw,126px)}.engine-caption p{max-width:33ch}.engine-meta{top:3%}.engine-caption{animation:caption-arrival .52s ease-out both}}
+@keyframes caption-arrival{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+.evidence-room,.station-room{padding:clamp(38px,6vw,100px) max(5vw,calc((100vw - 1450px)/2));font-family:Inter,"Segoe UI",sans-serif}.evidence-room{background:#e8e6d9;color:#26302c}.instrument-rule,.plot-legend,.signal-controls>small,.station-drawer small,.station-drawer figcaption{font:11px/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:.13em}.instrument-rule{display:flex;justify-content:space-between;border-top:1px solid currentColor;padding-top:12px}.evidence-lead,.station-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;margin:clamp(25px,4vw,60px) 0}.evidence-room h2,.station-room h2,.station-room h3{font:400 clamp(50px,7.5vw,118px)/.94 Georgia,serif;letter-spacing:-.065em}.evidence-room h2 em{color:#775339}.evidence-lead p,.station-drawer p{max-width:37ch;font-size:clamp(16px,1.4vw,21px);line-height:1.55}.signal-console{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,.8fr);border:1px solid #a6ab9f}.signal-screen{background:#f3f2e9;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(12px,2vw,32px)}.plot-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.plot-legend span:nth-child(2){color:#a63c16}.plot-legend small{margin-left:auto}.signal-plot{width:100%;overflow:visible}.signal-plot line{stroke:#c7cbbd;stroke-dasharray:3 4}.signal-plot text{font:10px monospace;fill:#566456}.signal-controls{padding:clamp(18px,2.5vw,44px);background:#26322c;color:#f2f0df}.signal-controls h3{font:400 clamp(26px,3vw,42px) Georgia,serif;letter-spacing:-.045em;margin:8px 0 24px}.signal-controls label,.signal-controls dl>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.signal-controls input{width:100%;accent-color:#efaa69;margin:12px 0 18px}.signal-controls dl>div{border-top:1px solid #576358;padding:12px 0}.signal-controls dt{font-size:13px}.signal-controls dd{font:26px Georgia,serif;white-space:nowrap}.signal-controls dd small{font:11px monospace}.signal-controls button,.station-drawer a{display:inline-flex;align-items:center;gap:14px;background:transparent;color:inherit;padding:10px 0;border:0;border-bottom:1px solid currentColor;cursor:pointer}
+.station-room{color:#ebeadd;background:#263734}.station-intro h2{font-size:clamp(44px,5.7vw,88px)}.station-intro [role=group]{display:flex;gap:5px;flex-wrap:wrap}.station-intro button{background:transparent;color:inherit;border:1px solid #78847b;border-radius:30px;padding:11px 18px;cursor:pointer}.station-intro button[aria-pressed=true]{background:#efbd87;color:#26322c}.station-drawer{display:grid;grid-template-columns:1.2fr 1fr;background:#1a2826;border:1px solid #596963;align-items:center}.station-drawer article{padding:clamp(22px,4vw,68px)}.station-drawer h3{font-size:clamp(38px,4.5vw,77px);margin:16px 0}.station-drawer p{color:#c5cfc6}.station-drawer a{color:#fac794;margin-top:18px}@keyframes drawer-in{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@media(max-width:760px){.evidence-lead,.station-intro{align-items:flex-start;flex-direction:column;gap:20px}.signal-console,.station-drawer{grid-template-columns:minmax(0,1fr)}.plot-legend small{width:100%;margin:0}.engine-caption h2{font-size:clamp(39px,9vw,63px)}.station-intro button{padding:10px 14px}}
+@media(max-height:510px) and (orientation:landscape){.engine-stage{min-height:100svh}.engine-caption h2{font-size:35px}.engine-caption p{font-size:13px}.engine-caption{width:43%;bottom:auto;top:45%;transform:translateY(-50%)}.engine-visual{inset:6% 0 10% 44%}.engine-meta{top:1%}.engine-nav{bottom:2%}}
+/* The measuring plate rises into its frame as the chamber leaves the viewport. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion:no-preference) {
+    .signal-console,.station-drawer{animation:plate-exposure linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
+    .evidence-lead h2 em{display:inline-block;animation:type-register linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
+  }
+}
+@keyframes plate-exposure{from{clip-path:inset(0 3.2% 8% 3.2%);translate:0 24px}to{clip-path:inset(0);translate:0}}
+@keyframes type-register{from{translate:16px 0}to{translate:0}}
+
+.station-drawer .instrument-view {
+  position: relative;
+  min-width: 0;
+  align-self: stretch;
+  margin: 0;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  background:
+    radial-gradient(ellipse at 50% 48%, #44574c8c, transparent 68%),
+    radial-gradient(#a8b9a72b .8px, transparent 1px) 0 0 / 18px 18px,
+    #16221f;
+}
+
+.instrument-viewport {
+  position: relative;
+  height: clamp(280px, 37vw, 540px);
+  width: 100%;
+}
+.instrument-viewport img { width: 100%; height: 100%; object-fit: contain; }
+.workbench-control {
+  width: 100%;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.workbench-control:focus-visible {
+  outline: 2px solid #f3c797;
+  outline-offset: -5px;
+}
+.instrument-view figcaption small {
+  display: block;
+  margin-top: 3px;
+  color: #c5d1c8;
+  font: 12px/1.4 'Segoe UI', sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.instrument-view figcaption {
+  position: absolute;
+  left: 20px;
+  bottom: 15px;
+  color: #d5dfd3;
+  background: #16221fdd;
+  padding: 4px 8px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .station-drawer article { animation: drawer-in .4s ease-out; }
+}

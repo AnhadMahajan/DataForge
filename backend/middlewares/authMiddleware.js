@@ -1,3 +1,4 @@
+import { jwtSecret, isRetiredDemoUser } from '../config/security.js';
 /**
  * DataForge — Authentication & RBAC Middlewares
  * Architecture: MVC Middleware Layer (Assigned to: Person 2 / Auth & Security)
@@ -14,7 +15,7 @@ export async function protect(req, res, next) {
 
   if (
     req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
+    req.headers.authorization.startsWith('Bearer ')
   ) {
     try {
       // Extract token from Bearer header
@@ -22,14 +23,13 @@ export async function protect(req, res, next) {
 
       // Verify token
       const secret =
-        process.env.JWT_SECRET ||
-        'dataforge_super_secure_jwt_secret_key_2026_production';
+        jwtSecret();
       const decoded = jwt.verify(token, secret);
 
       // Find user by ID and exclude password
       req.user = await User.findById(decoded.id).select('-password');
 
-      if (!req.user) {
+      if (!req.user || isRetiredDemoUser(req.user)) {
         res.status(401);
         throw new Error('Not authorized, user not found');
       }
@@ -54,7 +54,7 @@ export async function protect(req, res, next) {
  */
 export function authorize(...roles) {
   return (req, res, next) => {
-    if (!req.user) {
+    if (!req.user || isRetiredDemoUser(req.user)) {
       res.status(401);
       return next(new Error('Not authorized, user authentication required'));
     }

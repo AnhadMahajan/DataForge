@@ -15,6 +15,7 @@
   --accent-rose: #e5484d;
   --semantic-positive: #4cc38a;
   --semantic-negative: #e5484d;
+  --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

@@ -1,3 +1,7 @@
+# Current API behavior
+
+See [review fixes and rollout](../docs/review-fixes.md) for the authoritative classification-only API, ownership rules, limits and migration steps. Existing synthetic jobs cannot be submitted to TSTR; the server generates a new holdout-safe job.
+
 # DataForge — Express.js & MongoDB MVC Backend (v2.0)
 
 [![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?style=flat&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -17,24 +21,25 @@ DataForge Backend implements a decoupled **Model-View-Controller (MVC)** archite
 ```
 backend/
 ├── config/
-│   └── db.js                 # Resilient MongoDB connection manager with auto-reconnect
+│   ├── db.js                 # Resilient MongoDB connection manager with auto-reconnect
+│   └── security.js           # Strict JWT_SECRET validation & retired demo user blocklist
 ├── controllers/
 │   ├── authController.js       # User registration, login, and JWT token issuance
-│   ├── datasetController.js    # Ingestion, multipart parsing & column profiling
-│   ├── evaluationController.js # KS-test, Wasserstein, DCR & TSTR benchmarks
-│   ├── exportController.js     # RFC-4180 CSV, JSON, and Relational SQL DDL/DML exports
-│   └── synthesisController.js  # Gaussian Copula & tabular synthesis orchestration
+│   ├── datasetController.js    # Owner-scoped ingestion, multipart parsing & column profiling
+│   ├── evaluationController.js # KS-test, Wasserstein, DCR & KNN holdout benchmarks
+│   ├── exportController.js     # Owner-scoped RFC-4180 CSV, JSON, and PostgreSQL DDL/DML exports
+│   └── synthesisController.js  # Copula, KDE, SMOTE & Gaussian Jitter synthesis orchestration
 ├── docs/
 │   ├── DataForge_API_Collection.json     # Thunder Client suite with sample bodies
 │   └── DataForge_Postman_Collection.json # Postman v2.1.0 collection with env variables
 ├── middlewares/
-│   ├── authMiddleware.js     # JWT Bearer verification and RBAC enforcement
+│   ├── authMiddleware.js     # JWT Bearer verification, retired-user guard & RBAC enforcement
 │   ├── errorMiddleware.js    # Centralized error handler (CastError, ValidationError, JWT)
 │   └── uploadMiddleware.js   # Multer file upload filter for CSV/JSON
 ├── models/
 │   ├── AuditLog.js           # Compliance audit logging (IP, User-Agent, action, user)
 │   ├── Dataset.js            # Dataset metadata, column profiles & data matrices
-│   ├── EvaluationReport.js   # Audit metrics & TSTR benchmark results
+│   ├── EvaluationReport.js   # Audit metrics, v2 split provenance & KNN benchmark results
 │   ├── SynthesisJob.js       # Synthesis jobs, parameters, seed & previews
 │   └── User.js               # User accounts with bcrypt hashing & RBAC roles
 ├── routes/
@@ -44,10 +49,23 @@ backend/
 │   ├── exportRoutes.js       # /api/export endpoints
 │   ├── healthRoutes.js       # /api/health telemetry with live Mongo ping
 │   └── synthesisRoutes.js    # /api/synthesis endpoints
+├── services/
+│   ├── fidelityEngine.js     # KS (tie-safe), Wasserstein, Frobenius & DCR diagnostics
+│   ├── inputValidation.js    # Cell/row/byte/work budget & schema validation
+│   ├── profilingService.js   # Statistical column profiling
+│   ├── synthesisEngine.js    # Copula, KDE, SMOTE & Gaussian Jitter engines
+│   └── tstrEngine.js         # KNN-only exploratory holdout benchmark (TSTR / AUGMENTED_TRTR)
+├── tests/
+│   ├── api.test.js           # Isolated HTTP security, auth, ownership & export tests
+│   └── science.test.js       # In-memory synthesis, split isolation & statistical tests
+├── utils/
+│   ├── generateToken.js      # JWT token signing helper
+│   └── ownedResource.js      # Owner-scoped Mongoose query helpers
+├── app.js                    # Side-effect-free createApp() with rate/compute limits
 ├── Dockerfile                # Production-hardened Node.js 20 Alpine image
 ├── render.yaml               # Render Cloud Web Service free-tier blueprint
-├── server.js                 # Express server bootstrap & middleware pipeline
-└── test-backend.js           # Integration test suite for all endpoints
+├── server.js                 # Express listener & MongoDB connection bootstrap
+└── test-backend.js           # Entrypoint forwarding to node --test tests/*.test.js
 ```
 
 ### Module Responsibilities
@@ -70,8 +88,8 @@ Create a `.env` file inside the `backend/` directory (or copy `.env.example`):
 PORT=5000
 NODE_ENV=development
 MONGO_URI=mongodb://localhost:27017/dataforge
-JWT_SECRET=dataforge_super_secure_jwt_secret_key_2026_production
-CLIENT_URL=http://localhost:3005
+JWT_SECRET=<unique-random-secret-at-least-32-characters>
+CLIENT_URL=http://localhost:5173
 ```
 
 ### 3. Installation & Local Development
@@ -94,11 +112,11 @@ The server will boot on `http://localhost:5000`.
 
 ## 🧪 Automated Testing
 
-Run the automated backend integration test suite:
+Run the isolated Node.js API, security, and science test suite (`35` tests across `backend/tests/api.test.js` and `backend/tests/science.test.js`):
 ```bash
 npm test
 ```
-The test suite boots an in-memory server, validates connection health, runs a Gaussian Copula synthesis batch, executes fidelity audits & TSTR benchmarks, and verifies CSV, JSON, and SQL export generation.
+The suite uses isolated HTTP listeners and mocked database models; it never loads `.env` or connects to Atlas. It verifies authorization, ownership, synthesis mathematics, holdout isolation, audit measurements and export formatting. Real MongoDB persistence still needs staging validation. See [`../docs/review-fixes.md`](../docs/review-fixes.md) for the complete rollout contract.
 
 ---
 
@@ -151,29 +169,29 @@ The test suite boots an in-memory server, validates connection health, runs a Ga
 ### 3. Dataset Ingestion & Profiling
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/datasets/upload` | Public/Auth | Multipart CSV/JSON upload with automated statistical profiling |
-| `GET` | `/api/datasets` | Public/Auth | Paginated dataset list with metadata and column distributions |
-| `GET` | `/api/datasets/:id` | Public/Auth | Dataset details, column summaries, and sample preview slice |
-| `DELETE` | `/api/datasets/:id` | Public/Auth | Remove dataset and associated records |
+| `POST` | `/api/datasets/upload` | Authenticated | Multipart CSV/JSON upload with automated statistical profiling |
+| `GET` | `/api/datasets` | Authenticated | Paginated dataset list with metadata and column distributions |
+| `GET` | `/api/datasets/:id` | Authenticated | Dataset details, column summaries, and sample preview slice |
+| `DELETE` | `/api/datasets/:id` | Authenticated | Remove dataset and associated records |
 
 ---
 
 ### 4. Mathematical Synthesis Core
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/synthesis/run` | Public/Auth | Run Gaussian Copula, KDE, or SMOTE tabular synthesis |
-| `GET` | `/api/synthesis/jobs` | Public/Auth | Paginated list of past synthesis runs |
-| `GET` | `/api/synthesis/jobs/:id` | Public/Auth | Detailed job metrics and synthesized tabular matrix |
-| `DELETE` | `/api/synthesis/jobs/:id` | Public/Auth | Remove synthesis job from history |
+| `POST` | `/api/synthesis/run` | Authenticated | Run Gaussian Copula, KDE, or SMOTE tabular synthesis |
+| `GET` | `/api/synthesis/jobs` | Authenticated | Paginated list of past synthesis runs |
+| `GET` | `/api/synthesis/jobs/:id` | Authenticated | Detailed job metrics and synthesized tabular matrix |
+| `DELETE` | `/api/synthesis/jobs/:id` | Authenticated | Remove synthesis job from history |
 
 ---
 
 ### 5. Statistical Fidelity & TSTR Benchmark
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/evaluation/audit` | Public/Auth | Compute Kolmogorov-Smirnov test, 1-Wasserstein distance, and DCR privacy score |
-| `POST` | `/api/evaluation/tstr` | Public/Auth | Run Train-on-Synthetic, Test-on-Real (TSTR) ML empirical proof |
-| `GET` | `/api/evaluation/reports` | Public/Auth | Retrieve historical fidelity & TSTR benchmark audit reports |
+| `POST` | `/api/evaluation/audit` | Authenticated | Compute Kolmogorov-Smirnov test, 1-Wasserstein distance, and DCR privacy score |
+| `POST` | `/api/evaluation/tstr` | Authenticated | Run Train-on-Synthetic, Test-on-Real (TSTR) ML empirical proof |
+| `GET` | `/api/evaluation/reports` | Authenticated | Retrieve historical fidelity & TSTR benchmark audit reports |
 
 ---
 
@@ -181,9 +199,9 @@ The test suite boots an in-memory server, validates connection health, runs a Ga
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | `GET` | `/api/export` | Public | Export format specifications and engine capabilities |
-| `POST` | `/api/export/csv` | Public/Auth | Download RFC-4180 compliant CSV with strict escaping & CRLF line breaks |
-| `POST` | `/api/export/json` | Public/Auth | Download structured JSON with metadata header or flat record array |
-| `POST` | `/api/export/sql` | Public/Auth | Generate relational SQL schema inference (`CREATE TABLE`) and batch `INSERT INTO` DML |
+| `POST` | `/api/export/csv` | Authenticated | Download RFC-4180 compliant CSV with strict escaping & CRLF line breaks |
+| `POST` | `/api/export/json` | Authenticated | Download structured JSON with metadata header or flat record array |
+| `POST` | `/api/export/sql` | Authenticated | Generate relational SQL schema inference (`CREATE TABLE`) and batch `INSERT INTO` DML |
 
 #### Export Request Payload Sample:
 ```json
@@ -266,9 +284,10 @@ docker logs -f dataforge-api
 
 ---
 
-## ☁️ Cloud Deployment on Render
+## ☁️ Cloud Deployment (Vercel Serverless & Render)
 
-Deploy the backend to Render's free tier using the included blueprint:
+- **Vercel Serverless Bridge**: Root [`api/index.js`](../api/index.js) imports and exports `backend/server.js`, serving `/api/*` alongside the Vite React frontend built from [`frontend-react/`](../frontend-react/README.md).
+- **Render Blueprint**: Deploy the backend standalone to Render's free tier using [`backend/render.yaml`](render.yaml):
 1. Push your repository to GitHub.
 2. Log in to [Render Dashboard](https://dashboard.render.com/) $\to$ Click **New** $\to$ **Blueprint**.
 3. Select your repository. Render automatically reads `render.yaml`.

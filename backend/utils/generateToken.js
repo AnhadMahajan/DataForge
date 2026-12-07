@@ -1,3 +1,4 @@
+import { jwtSecret } from '../config/security.js';
 /**
  * DataForge — JWT Token Generator Utility
  * Architecture: Security & Auth Layer (Assigned to: Person 2 / Auth & Security)
@@ -13,7 +14,7 @@ import jwt from 'jsonwebtoken';
 export const generateToken = (id) => {
   return jwt.sign(
     { id },
-    process.env.JWT_SECRET || 'dataforge_super_secure_jwt_secret_key_2026_production',
+    jwtSecret(),
     {
       expiresIn: process.env.JWT_EXPIRES_IN || '7d',
     }

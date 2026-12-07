@@ -3,28 +3,15 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  FlaskConical,
   Loader2,
   Lock,
   LogIn,
   Mail,
-  ShieldCheck,
 } from 'lucide-react';
 import { loginUser } from './authService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
-
-const DEMO_ACCOUNTS = {
-  admin: {
-    email: 'admin@dataforge.ai',
-    password: 'Admin123!',
-  },
-  researcher: {
-    email: 'researcher@dataforge.ai',
-    password: 'Researcher123!',
-  },
-};
 
 function validateLoginFields(email, password) {
   const errors = {};
@@ -80,16 +67,6 @@ export default function LoginForm({ onSuccess }) {
     const nextTouched = { ...touched, [field]: true };
     setTouched(nextTouched);
     updateValidation(email, password, nextTouched);
-  };
-
-  const handleFillDemo = (roleKey) => {
-    const creds = DEMO_ACCOUNTS[roleKey];
-    if (!creds) return;
-    setEmail(creds.email);
-    setPassword(creds.password);
-    setError('');
-    setFieldErrors({});
-    setTouched({ email: false, password: false });
   };
 
   const handleSubmit = async (e) => {
@@ -214,29 +191,6 @@ export default function LoginForm({ onSuccess }) {
         )}
       </button>
 
-      <div className="auth-demo-section">
-        <span className="auth-demo-label">[ 1-Click Evaluator Demo Credentials ]</span>
-        <div className="auth-demo-grid">
-          <button
-            type="button"
-            className="auth-btn auth-btn-demo"
-            onClick={() => handleFillDemo('admin')}
-            disabled={loading}
-          >
-            <ShieldCheck size={15} color="#fb7185" />
-            <span>Fill Admin</span>
-          </button>
-          <button
-            type="button"
-            className="auth-btn auth-btn-demo"
-            onClick={() => handleFillDemo('researcher')}
-            disabled={loading}
-          >
-            <FlaskConical size={15} color="#22d3ee" />
-            <span>Fill Researcher</span>
-          </button>
-        </div>
-      </div>
     </form>
   );
 }

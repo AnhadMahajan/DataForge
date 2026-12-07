@@ -1,3 +1,4 @@
+import { isRetiredDemoUser } from '../config/security.js';
 /**
  * DataForge — Authentication Controller
  * Architecture: MVC Controller Layer (Assigned to: Person 2 / Auth & Security)
@@ -16,9 +17,14 @@ export async function registerUser(req, res, next) {
     const { name, email, password, role, preferences } = req.body;
 
     // Validate required fields
-    if (!name || !email || !password) {
+    if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       res.status(400);
       throw new Error('Please provide name, email, and password');
+    }
+
+    if (isRetiredDemoUser({ email })) {
+      res.status(400);
+      throw new Error('This legacy demo identity is retired. Use your own email address.');
     }
 
     // Check if user already exists
@@ -71,7 +77,7 @@ export async function loginUser(req, res, next) {
     const { email, password } = req.body;
 
     // Validate email and password inputs
-    if (!email || !password) {
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       res.status(400);
       throw new Error('Please provide both email and password');
     }
@@ -80,7 +86,7 @@ export async function loginUser(req, res, next) {
     const user = await User.findOne({ email: email.toLowerCase() });
 
     // Verify credentials with bcrypt matchPassword method
-    if (user && (await user.matchPassword(password))) {
+    if (user && !isRetiredDemoUser(user) && (await user.matchPassword(password))) {
       const token = generateToken(user._id);
 
       res.status(200).json({

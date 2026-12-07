@@ -5,17 +5,39 @@ import * as THREE from 'three';
 import WebGLErrorBoundary from '../ui/WebGLErrorBoundary';
 
 const STAGE_PRESETS = [
-  { coreColor: '#94a3b8', knotColor: '#e2e8f0', speed: 0.25, distort: 0.08, p: 1, q: 3 },
-  { coreColor: '#10b981', knotColor: '#d1fae5', speed: 0.42, distort: 0.22, p: 2, q: 3 },
-  { coreColor: '#06b6d4', knotColor: '#cffafe', speed: 0.32, distort: 0.14, p: 3, q: 5 },
-  { coreColor: '#34d399', knotColor: '#ffffff', speed: 0.48, distort: 0.18, p: 2, q: 5 },
+  {
+    coreColor: '#94a3b8',
+    knotColor: '#e2e8f0',
+    speed: 0.22,
+    distort: 0.08,
+    camPos: [0, 0.55, 5.9],
+  },
+  {
+    coreColor: '#10b981',
+    knotColor: '#d1fae5',
+    speed: 0.44,
+    distort: 0.24,
+    camPos: [1.3, 0.45, 5.4],
+  },
+  {
+    coreColor: '#06b6d4',
+    knotColor: '#cffafe',
+    speed: 0.34,
+    distort: 0.14,
+    camPos: [-1.1, 0.85, 5.5],
+  },
+  {
+    coreColor: '#34d399',
+    knotColor: '#ffffff',
+    speed: 0.52,
+    distort: 0.2,
+    camPos: [0.3, 0.25, 5.1],
+  },
 ];
 
-const WAVE_COUNT = 720;
+const WAVE_COUNT = 1024;
 
 function ShaderWaveField({ activeChapter = 0 }) {
-  const pointsRef = useRef(null);
-
   const { positions, phases } = useMemo(() => {
     const pos = new Float32Array(WAVE_COUNT * 3);
     const ph = new Float32Array(WAVE_COUNT);
@@ -26,10 +48,10 @@ function ShaderWaveField({ activeChapter = 0 }) {
       for (let z = 0; z < grid; z++) {
         if (idx >= WAVE_COUNT) break;
         const i3 = idx * 3;
-        pos[i3] = (x / grid - 0.5) * 6.5;
-        pos[i3 + 1] = -1.65;
-        pos[i3 + 2] = (z / grid - 0.5) * 6.5;
-        ph[idx] = x * 0.28 + z * 0.22;
+        pos[i3] = (x / grid - 0.5) * 7.2;
+        pos[i3 + 1] = -1.75;
+        pos[i3 + 2] = (z / grid - 0.5) * 7.2;
+        ph[idx] = x * 0.24 + z * 0.2;
         idx++;
       }
     }
@@ -53,7 +75,7 @@ function ShaderWaveField({ activeChapter = 0 }) {
   });
 
   return (
-    <points ref={pointsRef}>
+    <points>
       <bufferGeometry>
         <bufferAttribute
           attach="attributes-position"
@@ -75,12 +97,12 @@ function ShaderWaveField({ activeChapter = 0 }) {
           varying float vAlpha;
           void main() {
             vec3 pos = position;
-            float wave = sin(aPhase + uTime * (0.9 + uChapter * 0.25)) * 0.22;
-            float ripple = cos(length(pos.xz) * 1.4 - uTime * 1.2) * 0.14;
+            float wave = sin(aPhase + uTime * (0.9 + uChapter * 0.25)) * 0.24;
+            float ripple = cos(length(pos.xz) * 1.4 - uTime * 1.2) * 0.16;
             pos.y += wave + ripple;
             vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-            gl_PointSize = clamp(16.0 / -mvPosition.z, 1.5, 4.5);
-            vAlpha = smoothstep(4.2, 0.5, length(pos.xz)) * 0.65;
+            gl_PointSize = clamp(15.0 / -mvPosition.z, 1.4, 4.2);
+            vAlpha = smoothstep(4.4, 0.5, length(pos.xz)) * 0.68;
             gl_Position = projectionMatrix * mvPosition;
           }
         `}
@@ -96,6 +118,38 @@ function ShaderWaveField({ activeChapter = 0 }) {
         `}
       />
     </points>
+  );
+}
+
+function OrbitingSatellites({ color }) {
+  const orbitRef = useRef(null);
+
+  useFrame((state, delta) => {
+    if (orbitRef.current) {
+      orbitRef.current.rotation.y += delta * 0.38;
+      orbitRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 0.4) * 0.18;
+    }
+  });
+
+  return (
+    <group ref={orbitRef}>
+      <mesh rotation={[Math.PI / 2.6, 0.2, 0]}>
+        <torusGeometry args={[2.05, 0.006, 12, 120]} />
+        <meshBasicMaterial color={color} transparent opacity={0.32} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 3.1, -0.35, 0]}>
+        <torusGeometry args={[2.35, 0.005, 12, 120]} />
+        <meshBasicMaterial color="#94a3b8" transparent opacity={0.18} />
+      </mesh>
+      <mesh position={[2.05, 0.25, 0]}>
+        <sphereGeometry args={[0.055, 16, 16]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={2.2} />
+      </mesh>
+      <mesh position={[-1.7, -0.85, 1.15]}>
+        <sphereGeometry args={[0.045, 16, 16]} />
+        <meshStandardMaterial color="#eef0f5" emissive="#eef0f5" emissiveIntensity={1.6} />
+      </mesh>
+    </group>
   );
 }
 
@@ -115,44 +169,57 @@ function GlassSculpture({ activeChapter = 0, scrollProgressRef }) {
       );
     }
     if (coreRef.current) {
-      coreRef.current.rotation.y -= delta * 0.55;
-      coreRef.current.rotation.z += delta * 0.3;
+      coreRef.current.rotation.y -= delta * 0.6;
+      coreRef.current.rotation.z += delta * 0.35;
     }
   });
 
   return (
-    <Float speed={1.5} rotationIntensity={0.25} floatIntensity={0.35}>
+    <Float speed={1.45} rotationIntensity={0.22} floatIntensity={0.32}>
       <group ref={groupRef}>
         <mesh>
-          <torusKnotGeometry args={[1.05, 0.32, 200, 36, 2, 3]} />
+          <torusKnotGeometry args={[1.0, 0.3, 200, 36, 2, 3]} />
           <MeshTransmissionMaterial
             samples={8}
             resolution={256}
             transmission={1}
-            roughness={0.05}
-            thickness={1.25}
-            ior={1.5}
-            chromaticAberration={0.11}
-            anisotropy={0.25}
+            roughness={0.04}
+            thickness={1.35}
+            ior={1.52}
+            chromaticAberration={0.14}
+            anisotropy={0.3}
             distortion={preset.distort}
-            distortionScale={0.3}
+            distortionScale={0.32}
             temporalDistortion={0.18}
             color={preset.knotColor}
           />
         </mesh>
 
-        <mesh ref={coreRef} scale={0.44}>
+        <mesh ref={coreRef} scale={0.42}>
           <icosahedronGeometry args={[1, 1]} />
           <meshStandardMaterial
             color={preset.coreColor}
             emissive={preset.coreColor}
-            emissiveIntensity={1.6}
+            emissiveIntensity={1.8}
             wireframe
           />
         </mesh>
+
+        <OrbitingSatellites color={preset.coreColor} />
       </group>
     </Float>
   );
+}
+
+function StageCameraRig({ activeChapter }) {
+  const targetVec = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }, delta) => {
+    const preset = STAGE_PRESETS[activeChapter] || STAGE_PRESETS[0];
+    targetVec.set(...preset.camPos);
+    camera.position.lerp(targetVec, Math.min(1, delta * 2.2));
+    camera.lookAt(0, -0.05, 0);
+  });
+  return null;
 }
 
 export default function RefractiveManifoldStage({ activeChapter = 0, scrollProgressRef }) {
@@ -163,19 +230,20 @@ export default function RefractiveManifoldStage({ activeChapter = 0, scrollProgr
       <WebGLErrorBoundary>
         <Canvas
           dpr={[1, 2]}
-          camera={{ position: [0, 0.35, 5.6], fov: 42 }}
+          camera={{ position: [0, 0.55, 5.9], fov: 42 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >
-          <color attach="background" args={['#090b12']} />
+          <color attach="background" args={['#080a10']} />
           <ambientLight intensity={0.45} />
           <directionalLight position={[6, 6, 5]} intensity={2.2} color="#ffffff" />
-          <pointLight position={[-3, 2, 2]} intensity={3.5} color={preset.coreColor} distance={9} />
-          <pointLight position={[3, -2, -2]} intensity={2.5} color="#06b6d4" distance={9} />
+          <pointLight position={[-3, 2, 2]} intensity={3.8} color={preset.coreColor} distance={10} />
+          <pointLight position={[3, -2, -2]} intensity={2.6} color="#06b6d4" distance={10} />
 
-          <Environment preset="city" environmentIntensity={0.75} />
+          <Environment preset="city" environmentIntensity={0.8} />
 
           <GlassSculpture activeChapter={activeChapter} scrollProgressRef={scrollProgressRef} />
           <ShaderWaveField activeChapter={activeChapter} />
+          <StageCameraRig activeChapter={activeChapter} />
 
           <OrbitControls enableZoom={false} enablePan={false} />
         </Canvas>
@@ -183,3 +251,4 @@ export default function RefractiveManifoldStage({ activeChapter = 0, scrollProgr
     </div>
   );
 }
+

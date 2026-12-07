@@ -1,197 +1,152 @@
-/**
- * DataForge — Evaluation & Benchmark Controller
- * Architecture: MVC Controller Layer (Assigned to: Person 1 / Lead Architect)
- */
-
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
 import { auditDatasetFidelity } from '../services/fidelityEngine.js';
 import { executeTstrBenchmark } from '../services/tstrEngine.js';
-
-async function resolveEvaluationInputs({
-  datasetId,
-  synthesisJobId,
-  syntheticJobId,
-  headers,
-  realData,
-  syntheticData,
-  targetCol,
-}) {
-  const jobId = synthesisJobId || syntheticJobId;
-  if ((!headers || !realData) && datasetId) {
-    const ds = await Dataset.findById(datasetId).select('+dataMatrix').lean();
-    if (ds) {
-      headers = headers?.length ? headers : ds.headers;
-      realData = realData?.length ? realData : ds.dataMatrix;
-    }
+import { ownedResource, ownerFilter } from '../utils/ownedResource.js';
+import { inputError } from '../services/inputValidation.js';
+export async function resolveEvaluationInputs(body, user) {
+  let {
+    headers,
+    realData,
+    syntheticData,
+    schema
+  } = body;
+  if (body.datasetId) {
+    const ds = await ownedResource(Dataset, body.datasetId, user, '+dataMatrix');
+    headers = ds.headers;
+    realData = ds.dataMatrix;
+    schema = ds.columns;
   }
-  if (!syntheticData && jobId) {
-    const job = await SynthesisJob.findById(jobId).select('+syntheticData').lean();
-    if (job) {
-      headers = headers?.length ? headers : job.headers;
-      syntheticData = job.syntheticData?.length ? job.syntheticData : job.resultPreview;
-    }
+  const id = body.synthesisJobId ?? body.syntheticJobId;
+  if (id) {
+    const job = await ownedResource(SynthesisJob, id, user, '+syntheticData');
+    if (body.datasetId && String(job.datasetId) !== String(body.datasetId)) throw inputError('Job does not belong to this dataset');
+    if (headers && JSON.stringify(headers) !== JSON.stringify(job.headers)) throw inputError('Job schema does not match dataset');
+    headers ??= job.headers;
+    syntheticData = job.syntheticData;
+    schema ??= job.columnSchema;
   }
-  if (!targetCol && Array.isArray(headers) && headers.length > 0) {
-    targetCol = headers[headers.length - 1];
-  }
-  return { headers, realData, syntheticData, targetCol, jobId };
+  return {
+    headers,
+    realData,
+    syntheticData,
+    schema
+  };
 }
-
-/**
- * @desc    Run Fidelity & Privacy Audit
- * @route   POST /api/evaluation/audit
- * @access  Public / Authenticated
- */
 export async function runFidelityAudit(req, res, next) {
   try {
-    const resolved = await resolveEvaluationInputs(req.body);
-    const { headers, realData, syntheticData } = resolved;
-
-    if (!headers || !realData || !syntheticData) {
-      res.status(400);
-      throw new Error('Please provide "headers", "realData", and "syntheticData" arrays.');
-    }
-
-    const auditMetrics = await auditDatasetFidelity({
-      headers,
-      realData,
-      syntheticData,
-    });
-
-    res.status(200).json({
+    res.json({
       success: true,
-      data: auditMetrics,
+      data: await auditDatasetFidelity(await resolveEvaluationInputs(req.body, req.user))
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Run Train-on-Synthetic, Test-on-Real (TSTR) Benchmark
- * @route   POST /api/evaluation/tstr
- * @access  Public / Authenticated
- */
 export async function runTstrBenchmark(req, res, next) {
   try {
-    const {
-      title = 'TSTR Evaluation Benchmark',
-      datasetId = null,
-      modelType = 'decision_tree',
-      testSize = 0.25,
-      seed = 42,
+    if (req.body.synthesisJobId || req.body.syntheticJobId || req.body.syntheticData !== undefined) throw inputError('Benchmark generates a new job from a held-out split; existing synthetic jobs cannot be benchmarked');
+    let {
+      headers,
+      realData
     } = req.body;
-
+    if (req.body.datasetId) {
+      const ds = await ownedResource(Dataset, req.body.datasetId, req.user, '+dataMatrix');
+      headers = ds.headers;
+      realData = ds.dataMatrix;
+    }
+    // Infer transformations and schema from the training partition, never dataset-wide profiles.
     const {
+      generated,
+      trainRows,
+      ...tstr
+    } = await executeTstrBenchmark({
+      ...req.body,
       headers,
-      realData,
-      syntheticData,
-      targetCol,
-      jobId: synthesisJobId,
-    } = await resolveEvaluationInputs(req.body);
-
-    if (!headers || !realData || !syntheticData || !targetCol) {
-      res.status(400);
-      throw new Error('Please provide "headers", "realData", "syntheticData", and "targetCol".');
-    }
-
-    // 1. Run TSTR Machine Learning Benchmark
-    const tstrResult = await executeTstrBenchmark({
-      headers,
-      realData,
-      syntheticData,
-      targetCol,
-      testSize: Number(testSize),
-      seed: Number(seed),
+      realData
     });
-
-    // 2. Run Fidelity Audit alongside
-    const fidelityMetrics = await auditDatasetFidelity({
+    const fidelity = await auditDatasetFidelity({
       headers,
-      realData,
-      syntheticData,
+      realData: trainRows,
+      syntheticData: generated.syntheticData,
+      schema: generated.schema
     });
-
-    // 3. Save Evaluation Report in MongoDB
-    let reportDoc = null;
-    try {
-      reportDoc = await EvaluationReport.create({
-        title,
-        datasetId,
-        synthesisJobId,
-        targetColumn: targetCol,
-        modelType,
-        fidelity: fidelityMetrics,
-        tstrBenchmark: tstrResult,
-        runs: 1,
-        trainTestSplit: 1.0 - Number(testSize),
-        createdBy: req.user?._id || null,
-      });
-    } catch (dbErr) {
-      console.warn(`[EvaluationController] MongoDB write notice: ${dbErr.message}`);
-    }
-
-    res.status(200).json({
+    const job = await SynthesisJob.create({
+      name: req.body.title ?? 'Holdout synthesis',
+      datasetId: req.body.datasetId,
+      algorithm: generated.algorithm,
+      headers,
+      rowCount: generated.rowCount,
+      params: req.body.params ?? {},
+      seed: generated.seed,
+      columnSchema: generated.schema,
+      targetColumn: req.body.targetCol,
+      taskType: 'classification',
+      provenance: tstr.provenance,
+      status: 'completed',
+      syntheticData: generated.syntheticData,
+      resultPreview: generated.syntheticData.slice(0, 20),
+      createdBy: req.user._id
+    });
+    const report = await EvaluationReport.create({
+      title: req.body.title ?? 'Exploratory holdout benchmark',
+      datasetId: req.body.datasetId,
+      synthesisJobId: job._id,
+      targetColumn: req.body.targetCol,
+      modelType: 'knn',
+      fidelity,
+      tstrBenchmark: tstr,
+      runs: 1,
+      trainTestSplit: 1 - tstr.actualTestFraction,
+      provenance: tstr.provenance,
+      createdBy: req.user._id
+    });
+    res.json({
       success: true,
       data: {
-        reportId: reportDoc?._id || 'ephemeral_report_' + Date.now(),
-        title,
-        targetColumn: targetCol,
-        modelType,
-        tstrBenchmark: tstrResult,
-        fidelity: fidelityMetrics,
-        ...tstrResult,
-        createdAt: new Date().toISOString(),
-      },
-      ...tstrResult,
+        reportId: report._id,
+        job: {
+          jobId: job._id,
+          headers,
+          rowCount: job.rowCount,
+          preview: job.resultPreview,
+          syntheticData: generated.syntheticData
+        },
+        fidelity,
+        tstrBenchmark: tstr,
+        ...tstr
+      }
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Get all evaluation reports
- * @route   GET /api/evaluation/reports
- * @access  Public / Authenticated
- */
+export function reportWithValidity(report) {
+  const value = typeof report.toObject === 'function' ? report.toObject() : report;
+  return { ...value, scientificValidity: value.provenance?.version === 2 ? 'EXPLORATORY_HOLDOUT' : 'LEGACY_UNVERIFIED' };
+}
 export async function getEvaluationReports(req, res, next) {
   try {
-    const reports = await EvaluationReport.find()
-      .sort({ createdAt: -1 })
-      .limit(50);
-
-    res.status(200).json({
+    const reports = await EvaluationReport.find(ownerFilter(req.user)).sort({
+      createdAt: -1
+    }).limit(50);
+    res.json({
       success: true,
       count: reports.length,
-      data: reports,
+      data: reports.map(reportWithValidity)
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Get single evaluation report by ID
- * @route   GET /api/evaluation/reports/:id
- * @access  Public / Authenticated
- */
 export async function getEvaluationReportById(req, res, next) {
   try {
-    const report = await EvaluationReport.findById(req.params.id);
-
-    if (!report) {
-      res.status(404);
-      throw new Error(`Evaluation report with ID ${req.params.id} not found`);
-    }
-
-    res.status(200).json({
+    res.json({
       success: true,
-      data: report,
+      data: reportWithValidity(await ownedResource(EvaluationReport, req.params.id, req.user))
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }

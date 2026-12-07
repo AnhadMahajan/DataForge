@@ -1,7 +1,6 @@
 /**
  * DataForge — MongoDB Atlas Database Seeder
- * Populates cloud Atlas cluster with production benchmark datasets, default accounts,
- * completed synthesis jobs, and evaluation reports for evaluation and demonstration.
+ * Creates explicit development fixtures only; never seeds measured evaluation results.
  */
 
 import dotenv from 'dotenv';
@@ -17,14 +16,17 @@ dotenv.config();
 import { connectDB } from '../config/db.js';
 import User from '../models/User.js';
 import Dataset from '../models/Dataset.js';
-import SynthesisJob from '../models/SynthesisJob.js';
-import EvaluationReport from '../models/EvaluationReport.js';
 
 async function seed() {
   console.log('====================================================');
   console.log('🌱 Starting DataForge MongoDB Atlas Seeding Pipeline');
   console.log('====================================================');
 
+  if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Demo seeding requires an isolated development database and ALLOW_DEMO_SEED=true');
+  }
+  const password = process.env.DEMO_SEED_PASSWORD;
+  if (!password || password.length < 16) throw new Error('Set a unique DEMO_SEED_PASSWORD of at least 16 characters');
   const conn = await connectDB();
   if (!conn) {
     console.error('❌ Failed to connect to MongoDB. Aborting seeding.');
@@ -35,32 +37,32 @@ async function seed() {
     // 1. Seed Users
     console.log('\n1️⃣ Seeding Default Users...');
     const salt = await bcrypt.genSalt(10);
-    const adminPasswordHash = await bcrypt.hash('Admin123!', salt);
-    const researcherPasswordHash = await bcrypt.hash('Researcher123!', salt);
+    const adminPasswordHash = await bcrypt.hash(password, salt);
+    const researcherPasswordHash = await bcrypt.hash(password, salt);
 
     const admin = await User.findOneAndUpdate(
-      { email: 'admin@dataforge.ai' },
+      { email: 'fixture-owner@example.test' },
       {
         name: 'Lead Data Architect',
-        email: 'admin@dataforge.ai',
+        email: 'fixture-owner@example.test',
         password: adminPasswordHash,
-        role: 'admin',
+        role: 'user',
       },
       { upsert: true, new: true }
     );
 
     const researcher = await User.findOneAndUpdate(
-      { email: 'researcher@dataforge.ai' },
+      { email: 'fixture-researcher@example.test' },
       {
         name: 'Senior ML Researcher',
-        email: 'researcher@dataforge.ai',
+        email: 'fixture-researcher@example.test',
         password: researcherPasswordHash,
-        role: 'researcher',
+        role: 'user',
       },
       { upsert: true, new: true }
     );
-    console.log(`✓ Admin: admin@dataforge.ai (Role: ${admin.role})`);
-    console.log(`✓ Researcher: researcher@dataforge.ai (Role: ${researcher.role})`);
+    console.log(`✓ Admin: fixture-owner@example.test (Role: ${admin.role})`);
+    console.log(`✓ Researcher: fixture-researcher@example.test (Role: ${researcher.role})`);
 
     // 2. Seed Customer Churn Benchmark Dataset
     console.log('\n2️⃣ Seeding Benchmark Datasets...');
@@ -125,64 +127,17 @@ async function seed() {
     );
     console.log(`✓ Seeded Dataset: "${churnDataset.name}" (${churnDataset.rowCount} rows, ${churnDataset.columnCount} columns)`);
 
-    // 3. Seed Synthesis Job
-    console.log('\n3️⃣ Seeding Synthesis Jobs...');
-    const synthJob = await SynthesisJob.findOneAndUpdate(
-      { name: 'Production Copula Synthesis (250 Rows)' },
-      {
-        name: 'Production Copula Synthesis (250 Rows)',
-        datasetId: churnDataset._id,
-        algorithm: 'copula',
-        rowCount: 250,
-        status: 'completed',
-        seed: 42,
-        fidelityScore: 94.8,
-        syntheticData: churnRows.slice(0, 250),
-        createdBy: researcher._id,
-      },
-      { upsert: true, new: true }
-    );
-    console.log(`✓ Seeded SynthesisJob: "${synthJob.name}" (Fidelity: ${synthJob.fidelityScore}%)`);
-
-    // 4. Seed Evaluation Report (TSTR Benchmark)
-    console.log('\n4️⃣ Seeding Evaluation Reports...');
-    const evalReport = await EvaluationReport.findOneAndUpdate(
-      { title: 'Customer Churn TSTR Benchmark: Random Forest' },
-      {
-        title: 'Customer Churn TSTR Benchmark: Random Forest',
-        datasetId: churnDataset._id,
-        modelType: 'random_forest',
-        baselineAccuracy: 0.914,
-        syntheticAccuracy: 0.892,
-        baselineF1: 0.908,
-        syntheticF1: 0.887,
-        f1Score: 0.887,
-        wassersteinDistance: 0.042,
-        ksStatistic: 0.038,
-        tstrRetention: 97.6,
-        verdict: 'PRODUCTION_READY',
-        privacyDCR: 0.934,
-        metrics: {
-          baseline: { accuracy: 0.914, f1: 0.908, precision: 0.912, recall: 0.905 },
-          synthetic: { accuracy: 0.892, f1: 0.887, precision: 0.895, recall: 0.880 },
-          tstrRetention: 97.6,
-          verdict: 'PRODUCTION_READY',
-        },
-        createdBy: researcher._id,
-      },
-      { upsert: true, new: true }
-    );
-    console.log(`✓ Seeded EvaluationReport: "${evalReport.title}" (Verdict: ${evalReport.verdict})`);
-
+    // Only fixture datasets are seeded. Jobs/reports must be computed by the API.
     console.log('\n====================================================');
     console.log('🎉 MongoDB Atlas Seeding Completed Successfully!');
     console.log('====================================================\n');
   } catch (err) {
-    console.error('❌ Seeding error:', err);
+    console.error('Seeding error:', err);
+    process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
     console.log('[MongoDB] Connection closed.');
   }
 }
 
-seed();
+seed().catch(error => { console.error(error.message); process.exitCode = 1; });

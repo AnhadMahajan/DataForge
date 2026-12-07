@@ -1,3 +1,5 @@
+import { ownedResource } from '../utils/ownedResource.js';
+import { validateMatrix, inputError } from '../services/inputValidation.js';
 /**
  * DataForge — Data Export Controller
  * Architecture: MVC Controller Layer (Assigned to: Person 4 / Export, Audit & Telemetry)
@@ -15,7 +17,7 @@ import SynthesisJob from '../models/SynthesisJob.js';
  * @param {*} val
  * @returns {string}
  */
-export function escapeCsvField(val) {
+export function escapeCsvField(val, delimiter = ',') {
   if (val === null || val === undefined) {
     return '';
   }
@@ -34,7 +36,7 @@ export function escapeCsvField(val) {
   const str = String(val);
 
   // RFC-4180 condition: If value contains comma, double quote, CR, or LF, quote it
-  if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
+  if (str.includes('"') || str.includes(delimiter) || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
 
@@ -49,16 +51,18 @@ export function escapeCsvField(val) {
  * @param {Array<Array<*>>} data
  * @returns {string}
  */
-export function buildCsvString(headers, data) {
-  const headerLine = headers.map(escapeCsvField).join(',');
+export function buildCsvString(headers, data, delimiter = ',') {
+  if (![',', ';', '\t', '|'].includes(delimiter)) throw inputError('Unsupported CSV delimiter');
+  const escape = value => escapeCsvField(value, delimiter);
+  const headerLine = headers.map(escape).join(delimiter);
   const rowLines = data.map((row) => {
     // If row is an array, map each item; if row is an object, map via headers
     if (Array.isArray(row)) {
-      return row.map(escapeCsvField).join(',');
+      return row.map(escape).join(delimiter);
     } else if (typeof row === 'object' && row !== null) {
-      return headers.map((h) => escapeCsvField(row[h])).join(',');
+      return headers.map((h) => escape(row[h])).join(delimiter);
     }
-    return escapeCsvField(row);
+    return escape(row);
   });
 
   return [headerLine, ...rowLines].join('\r\n');
@@ -67,14 +71,15 @@ export function buildCsvString(headers, data) {
 /**
  * Helper to normalize dataset input from req.body
  */
-export async function normalizeExportPayload(body = {}) {
+export async function normalizeExportPayload(body = {}, user) {
   let { headers, data, filename, jobId } = body;
 
-  if ((!Array.isArray(data) || data.length === 0) && jobId) {
-    const job = await SynthesisJob.findById(jobId).select('+syntheticData').lean();
+  if (jobId) {
+    const job = await ownedResource(SynthesisJob, jobId, user, '+syntheticData');
     if (job) {
-      headers = headers?.length ? headers : job.headers;
-      data = job.syntheticData?.length ? job.syntheticData : job.resultPreview;
+      headers = job.headers;
+      if (!job.syntheticData?.length) throw inputError('Job has no stored synthetic matrix; regenerate it before exporting', 409);
+      data = job.syntheticData;
     }
   }
 
@@ -88,6 +93,7 @@ export async function normalizeExportPayload(body = {}) {
 
   headers = Array.isArray(headers) ? headers : [];
   data = Array.isArray(data) ? data : [];
+  validateMatrix(headers, data);
 
   return { headers, data, filename };
 }
@@ -99,7 +105,7 @@ export async function normalizeExportPayload(body = {}) {
  */
 export async function exportCsv(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body, req.user);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);
@@ -111,7 +117,7 @@ export async function exportCsv(req, res, next) {
       .replace(/\.csv$/i, '') + '.csv';
 
     // Generate RFC-4180 compliant CSV
-    const csvContent = buildCsvString(headers, data);
+    const csvContent = buildCsvString(headers, data, req.body.delimiter ?? ',');
 
     // Record non-blocking compliance audit log
     await AuditLog.record({
@@ -200,7 +206,7 @@ export function buildJsonPayload(headers, data, options = {}) {
  */
 export async function exportJson(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body, req.user);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);
@@ -336,11 +342,6 @@ export function escapeSqlLiteral(val) {
   }
 
   const str = String(val);
-  // If string is pure numeric
-  if (!isNaN(Number(str)) && str.trim() !== '') {
-    return str.trim();
-  }
-
   // Escape single quotes for SQL: ' -> ''
   return `'${str.replace(/'/g, "''")}'`;
 }
@@ -357,21 +358,29 @@ export function buildSqlDump(headers, data, options = {}) {
   const {
     tableName = 'synthetic_data',
     batchSize = 100,
-    includeDropTable = true,
+    includeDropTable = false,
+    dialect = 'postgresql',
   } = options;
 
+  if (dialect !== 'postgresql') throw inputError('Only PostgreSQL SQL export is supported');
   // Clean identifier: alphanumeric + underscore, max 63 chars
   const cleanTableName = (tableName.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase() || 'synthetic_data')
     .replace(/^_+/, '')
     .slice(0, 63) || 'synthetic_data';
 
   // Sanitize column names
+  const usedNames = new Set(['df_row_id']);
   const cleanCols = headers.map((h, i) => {
     let clean = String(h || `col_${i + 1}`)
       .replace(/[^a-zA-Z0-9_]/g, '_')
       .toLowerCase()
       .replace(/^_+/, '');
     if (!clean || /^[0-9]/.test(clean)) clean = `col_${clean}`;
+    const base = clean.slice(0, 55);
+    clean = base;
+    let suffix = 1;
+    while (usedNames.has(clean)) clean = `${base}_${suffix++}`;
+    usedNames.add(clean);
     return clean;
   });
 
@@ -435,7 +444,7 @@ export function buildSqlDump(headers, data, options = {}) {
  */
 export async function exportSql(req, res, next) {
   try {
-    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body);
+    const { headers, data, filename: rawFilename } = await normalizeExportPayload(req.body, req.user);
 
     if (headers.length === 0 || data.length === 0) {
       res.status(400);
@@ -449,12 +458,13 @@ export async function exportSql(req, res, next) {
       .replace(/\.sql$/i, '') + '.sql';
 
     const batchSize = Math.max(1, Math.min(parseInt(req.body.batchSize, 10) || 100, 1000));
-    const includeDropTable = req.body.includeDropTable !== false;
+    const includeDropTable = req.body.includeDropTable === true;
 
     const sqlContent = buildSqlDump(headers, data, {
       tableName: safeTableName,
       batchSize,
       includeDropTable,
+      dialect: req.body.dialect ?? 'postgresql',
     });
 
     // Record compliance audit log

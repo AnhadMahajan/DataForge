@@ -45,8 +45,11 @@ export function parseNumeric(value) {
   if (typeof value !== 'string') return null;
 
   const s = value.trim();
-  if (NUMERIC_RE.test(s)) return Number(s);
-  if (THOUSANDS_RE.test(s)) return Number(s.replace(/,/g, ''));
+  if (NUMERIC_RE.test(s)) return Number.isFinite(Number(s)) ? Number(s) : null;
+  if (THOUSANDS_RE.test(s)) {
+    const value = Number(s.replace(/,/g, ''));
+    return Number.isFinite(value) ? value : null;
+  }
   return null;
 }
 

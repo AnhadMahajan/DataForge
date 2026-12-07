@@ -1,191 +1,117 @@
-/**
- * DataForge — Synthesis Controller
- * Architecture: MVC Controller Layer (Assigned to: Person 1 / Lead Architect)
- */
-
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import { executeSynthesis } from '../services/synthesisEngine.js';
-
-/**
- * @desc    Trigger a synthesis run & record job in MongoDB
- * @route   POST /api/synthesis/run
- * @access  Public / Authenticated
- */
+import { ownedResource, ownedId, ownerFilter } from '../utils/ownedResource.js';
+import { inputError, integer } from '../services/inputValidation.js';
 export async function runSynthesis(req, res, next) {
   try {
-    let {
-      name = 'Synthesis Job',
-      datasetId = null,
-      headers,
-      data,
+    const {
+      datasetId,
       algorithm = 'copula',
-      rowCount,
-      sampleCount,
       params,
       parameters,
       seed = 42,
+      targetCol,
+      taskType
     } = req.body;
-
-    rowCount = rowCount ?? sampleCount ?? 100;
-    params = params ?? parameters ?? {};
-
-    if ((!headers || !data) && datasetId) {
-      const ds = await Dataset.findById(datasetId).select('+dataMatrix').lean();
-      if (ds) {
-        headers = headers?.length ? headers : ds.headers;
-        data = data?.length ? data : ds.dataMatrix;
-        if (name === 'Synthesis Job' && ds.name) {
-          name = `${ds.name} (${algorithm})`;
-        }
-      }
-    }
-
-    if (!headers || !data || !Array.isArray(headers) || !Array.isArray(data)) {
-      res.status(400);
-      throw new Error('Please provide valid "headers" array and "data" 2D matrix.');
-    }
-
-    const startTime = Date.now();
-
-    // Execute synthesis via mathematical engine
-    const synthesisResult = await executeSynthesis({
+    let {
       headers,
       data,
-      algorithm,
-      rowCount: Number(rowCount),
-      params,
-      seed: Number(seed),
-    });
-
-    const executionTimeMs = Date.now() - startTime;
-    const preview = synthesisResult.syntheticData.slice(0, 20);
-
-    // Save job record to MongoDB if database is connected
-    let jobRecord = null;
-    try {
-      jobRecord = await SynthesisJob.create({
-        name,
-        datasetId,
-        algorithm,
-        rowCount: synthesisResult.rowCount,
-        headers,
-        params,
-        seed,
-        status: 'completed',
-        metrics: {
-          executionTimeMs,
-          generatedRows: synthesisResult.rowCount,
-          featureCount: headers.length,
-        },
-        resultPreview: preview,
-        syntheticData: synthesisResult.syntheticData,
-        createdBy: req.user?._id || null,
-      });
-    } catch (dbErr) {
-      console.warn(`[SynthesisController] MongoDB write notice: ${dbErr.message}`);
+      schema
+    } = req.body;
+    if (datasetId) {
+      const ds = await ownedResource(Dataset, datasetId, req.user, '+dataMatrix');
+      headers = ds.headers;
+      data = ds.dataMatrix;
+      schema = ds.columns;
     }
-
+    const start = Date.now();
+    const result = await executeSynthesis({
+      headers,
+      data,
+      schema,
+      algorithm,
+      rowCount: req.body.rowCount ?? req.body.sampleCount ?? 100,
+      params: params ?? parameters ?? {},
+      seed,
+      targetCol,
+      taskType
+    });
+    const job = await SynthesisJob.create({
+      name: req.body.name ?? 'Synthesis Job',
+      datasetId,
+      algorithm,
+      rowCount: result.rowCount,
+      headers,
+      params: params ?? parameters ?? {},
+      seed,
+      status: 'completed',
+      columnSchema: result.schema,
+      targetColumn: targetCol,
+      taskType,
+      metrics: {
+        executionTimeMs: Date.now() - start,
+        generatedRows: result.rowCount,
+        featureCount: headers.length
+      },
+      resultPreview: result.syntheticData.slice(0, 20),
+      syntheticData: result.syntheticData,
+      createdBy: req.user._id
+    });
     res.status(201).json({
       success: true,
       data: {
-        jobId: jobRecord?._id || 'ephemeral_job_' + Date.now(),
-        name,
-        algorithm,
-        rowCount: synthesisResult.rowCount,
-        headers,
-        preview,
-        syntheticData: synthesisResult.syntheticData,
-        metrics: {
-          executionTimeMs,
-          generatedRows: synthesisResult.rowCount,
-        },
-        createdAt: new Date().toISOString(),
-      },
+        ...result,
+        jobId: job._id,
+        name: job.name,
+        preview: job.resultPreview,
+        metrics: job.metrics,
+        createdAt: job.createdAt
+      }
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Get all synthesis jobs (with pagination)
- * @route   GET /api/synthesis/jobs
- * @access  Public / Authenticated
- */
 export async function getSynthesisJobs(req, res, next) {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 20;
-    const skip = (page - 1) * limit;
-
-    const query = {};
-    if (req.user?._id) query.createdBy = req.user._id;
-
-    const jobs = await SynthesisJob.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-
-    const total = await SynthesisJob.countDocuments(query);
-
-    res.status(200).json({
+    const page = integer(Number(req.query.page ?? 1), 'page', 1, 1000000),
+      limit = integer(Number(req.query.limit ?? 20), 'limit', 1, 100);
+    const query = ownerFilter(req.user);
+    const [jobs, total] = await Promise.all([SynthesisJob.find(query).sort({
+      createdAt: -1
+    }).skip((page - 1) * limit).limit(limit), SynthesisJob.countDocuments(query)]);
+    res.json({
       success: true,
+      data: jobs,
       count: jobs.length,
       total,
       page,
-      pages: Math.ceil(total / limit) || 1,
-      data: jobs,
+      pages: Math.ceil(total / limit)
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Get single synthesis job by ID (includes syntheticData matrix)
- * @route   GET /api/synthesis/jobs/:id
- * @access  Public / Authenticated
- */
 export async function getSynthesisJobById(req, res, next) {
   try {
-    const job = await SynthesisJob.findById(req.params.id).select('+syntheticData');
-
-    if (!job) {
-      res.status(404);
-      throw new Error(`Synthesis job with ID ${req.params.id} not found`);
-    }
-
-    res.status(200).json({
+    res.json({
       success: true,
-      data: job,
+      data: await ownedResource(SynthesisJob, req.params.id, req.user, '+syntheticData')
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }
-
-/**
- * @desc    Delete a synthesis job
- * @route   DELETE /api/synthesis/jobs/:id
- * @access  Public / Authenticated
- */
 export async function deleteSynthesisJob(req, res, next) {
   try {
-    const job = await SynthesisJob.findById(req.params.id);
-
-    if (!job) {
-      res.status(404);
-      throw new Error(`Synthesis job with ID ${req.params.id} not found`);
-    }
-
-    await job.deleteOne();
-
-    res.status(200).json({
+    const result = await SynthesisJob.deleteOne(ownedId(req.params.id, req.user));
+    if (!result.deletedCount) throw inputError('Resource not found', 404);
+    res.json({
       success: true,
-      message: `Synthesis job ${req.params.id} removed successfully`,
+      message: 'Synthesis job removed'
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }

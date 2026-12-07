@@ -44,41 +44,10 @@ export function buildLocalDemoResult(algorithm, sampleCount) {
     };
   });
 
-  const algoBoost = algorithm === 'copula' ? 0.034 : algorithm === 'kde' ? 0.026 : 0.039;
-
   return {
-    mode: 'LOCAL_DEMO',
-    job: {
-      id: SEEDED_JOB_ID,
-      algorithm,
-      rowCount: sampleCount,
-      durationMs: 38,
-      generatedData,
-    },
-    audit: {
-      ksTest: { averageD: 0.082, pValue: 0.74, verdict: 'DISTRIBUTIONS_MATCH' },
-      wassersteinDistance: 0.041,
-      correlationFrobeniusNorm: 0.065,
-      privacy: { dcrScore: 0.94, exactMatches: 0, memorizationRisk: 'NONE' },
-      overallFidelityScore: 92.4,
-    },
-    tstr: {
-      baselineMetrics: { accuracy: 0.812, macroF1: 0.684, precision: 0.735, recall: 0.64 },
-      syntheticTrainedMetrics: {
-        accuracy: 0.825,
-        macroF1: Number((0.684 + algoBoost).toFixed(3)),
-        precision: 0.742,
-        recall: 0.695,
-      },
-      retentionScore: '104.9%',
-      f1Delta: `+${(algoBoost * 100).toFixed(1)}%`,
-      verdict: 'AUGMENTATION_RECOMMENDED',
-      confusionMatrix: {
-        truePositive: 45,
-        falsePositive: 12,
-        trueNegative: 185,
-        falseNegative: 38,
-      },
-    },
+    mode: 'ILLUSTRATIVE_DEMO',
+    job: { id: 'illustrative-fixture', algorithm, rowCount: generatedData.length, generatedData },
+    audit: { ksPValueMean: null, ksPassedFraction: null, wassersteinMean: null, dcrPrivacyScore: null, nonDuplicateRate: null },
+    tstr: { verdict: 'ILLUSTRATIVE_ONLY', benchmarkMode: 'DEMO' },
   };
 }

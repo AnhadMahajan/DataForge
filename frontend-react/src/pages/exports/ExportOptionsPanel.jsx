@@ -58,8 +58,6 @@ export default function ExportOptionsPanel({
             disabled={selectedFormat !== 'sql'}
           >
             <option value="postgresql">postgresql</option>
-            <option value="mysql">mysql</option>
-            <option value="sqlite">sqlite</option>
           </select>
         </div>
 

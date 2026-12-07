@@ -9,7 +9,7 @@ import CodePreviewModal from './CodePreviewModal';
 import AuditLogTable from './AuditLogTable';
 
 const DEFAULT_OPTIONS = {
-  jobId: '6ae0b4789ac1e085b0d6c779',
+  jobId: '',
   targetName: 'synthetic_records',
   dialect: 'postgresql',
   delimiter: ',',
@@ -18,7 +18,7 @@ const DEFAULT_OPTIONS = {
 export default function ExportsPage() {
   const [selectedFormat, setSelectedFormat] = useState('csv');
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
-  const [formatStats, setFormatStats] = useState({ formatCount: 3, dialectCount: 4 });
+  const [formatStats, setFormatStats] = useState({ formatCount: 3, dialectCount: 1 });
   const [isExporting, setIsExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   const [previewState, setPreviewState] = useState({
@@ -35,7 +35,7 @@ export default function ExportsPage() {
       .then((res) => {
         if (!active || !res) return;
         const formats = Array.isArray(res.formats) ? res.formats.length : 3;
-        const dialects = Array.isArray(res.dialects) ? res.dialects.length : 4;
+        const dialects = Array.isArray(res.dialects) ? res.dialects.length : 1;
         setFormatStats({ formatCount: formats, dialectCount: dialects });
       })
       .catch(() => {
@@ -106,7 +106,7 @@ export default function ExportsPage() {
       <header className="exports-header">
         <div>
           <p className="exports-kicker">Exports &amp; audit</p>
-          <h1 className="exports-title">Multi-format exporter and compliance audit</h1>
+          <h1 className="exports-title">Export desk</h1>
           <p className="exports-subtitle">
             Export synthetic datasets in RFC-4180 CSV, structured JSON, or relational SQL DDL and
             review compliance events.
@@ -118,11 +118,13 @@ export default function ExportsPage() {
         />
       </header>
 
+      <div className="delivery-layout"><section><h2>File format</h2>
       <FormatSelectorCards
         selectedFormat={selectedFormat}
         onSelectFormat={setSelectedFormat}
       />
 
+      </section><section><h2>Delivery settings</h2>
       <ExportOptionsPanel
         selectedFormat={selectedFormat}
         options={options}
@@ -133,6 +135,7 @@ export default function ExportsPage() {
         onOpenPreview={() => setPreviewState((prev) => ({ ...prev, isOpen: true }))}
       />
 
+      </section></div>
       {statusMessage && (
         <div
           className={`export-status-banner ${

@@ -1,32 +1,18 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
-import AuthPage from './pages/auth/AuthPage';
-import DatasetsPage from './pages/datasets/DatasetsPage';
-import ExportsPage from './pages/exports/ExportsPage';
-import SynthesizerPage from './pages/synthesizer/SynthesizerPage';
+import Studio from './pages/Studio';
+import './studio.css';
 
-const ShowcasePage = lazy(() => import('./pages/showcase/ShowcasePage'));
+const Auth = lazy(() => import('./pages/auth/AuthPage'));
+const Datasets = lazy(() => import('./pages/datasets/DatasetsPage'));
+const Exports = lazy(() => import('./pages/exports/ExportsPage'));
+const Lab = lazy(() => import('./pages/synthesizer/SynthesizerPage'));
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <Suspense fallback={<div style={{ minHeight: '100vh', background: '#07080d' }} />}>
-              <ShowcasePage />
-            </Suspense>
-          }
-        />
-        <Route element={<Layout />}>
-          <Route path="auth" element={<AuthPage />} />
-          <Route path="datasets" element={<DatasetsPage />} />
-          <Route path="exports" element={<ExportsPage />} />
-          <Route path="synthesizer" element={<SynthesizerPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  );
+  return <BrowserRouter><Routes><Route element={<Layout />}>
+    <Route index element={<Studio />} />
+    {Object.entries({auth:Auth, datasets:Datasets, synthesizer:Lab, exports:Exports}).map(([path, Page]) =>
+      <Route key={path} path={path} element={<Suspense fallback={<p role="status">Opening workspace…</p>}><Page /></Suspense>} />)}
+  </Route></Routes></BrowserRouter>;
 }

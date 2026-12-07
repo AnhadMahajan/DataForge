@@ -1,39 +1,4 @@
-const DEFAULT_AUDIT_LOGS = [
-  {
-    id: 'aud-101',
-    action: 'DATASET_UPLOAD',
-    actor: 'analyst@dataforge.ai',
-    resource: 'financial_transactions_q4.csv',
-    timestamp: '2026-12-01 15:42:10 UTC',
-    status: 'VERIFIED',
-  },
-  {
-    id: 'aud-102',
-    action: 'SYNTHESIS_RUN',
-    actor: 'ctgan-worker-02',
-    resource: 'job:6ae0b4789ac1e085b0d6c779',
-    timestamp: '2026-12-01 15:48:04 UTC',
-    status: 'VERIFIED',
-  },
-  {
-    id: 'aud-103',
-    action: 'EXPORT_CSV',
-    actor: 'analyst@dataforge.ai',
-    resource: 'synthetic_q4_rfc4180.csv',
-    timestamp: '2026-12-01 16:05:19 UTC',
-    status: 'VERIFIED',
-  },
-  {
-    id: 'aud-104',
-    action: 'EXPORT_SQL',
-    actor: 'compliance@dataforge.ai',
-    resource: 'postgresql:synthetic_records',
-    timestamp: '2026-12-01 16:18:45 UTC',
-    status: 'REVIEW',
-  },
-];
-
-export default function AuditLogTable({ logs = DEFAULT_AUDIT_LOGS }) {
+export default function AuditLogTable({ logs = [] }) {
   return (
     <section className="audit-card" aria-label="Compliance Audit Log">
       <div className="audit-card-header">
@@ -43,6 +8,7 @@ export default function AuditLogTable({ logs = DEFAULT_AUDIT_LOGS }) {
         </span>
       </div>
 
+      {logs.length === 0 && <p>No audit events loaded.</p>}
       <div className="audit-table-wrap">
         <table className="audit-table">
           <thead>
