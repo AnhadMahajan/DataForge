@@ -12,6 +12,7 @@ import {
   getDatasetById,
   uploadDataset,
   importSampleDataset,
+  updateDatasetTarget,
   deleteDataset,
 } from './datasetService';
 import {
@@ -31,6 +32,7 @@ export default function DatasetsPage() {
   const [deletingId, setDeletingId] = useState(null);
   const [isFallbackMode, setIsFallbackMode] = useState(false);
   const [isImportingSample, setIsImportingSample] = useState(false);
+  const [isUpdatingTarget, setIsUpdatingTarget] = useState(false);
   const isAuthenticated = Boolean(getAuthToken());
 
   // Load datasets from backend or fallback benchmarks
@@ -175,6 +177,31 @@ export default function DatasetsPage() {
     }
   };
 
+  const handleTargetChange = async (nextTarget) => {
+    if (!selectedDataset?._id || String(selectedDataset._id).startsWith('benchmark-')) return;
+    setIsUpdatingTarget(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+
+    try {
+      const res = await updateDatasetTarget(selectedDataset._id, nextTarget);
+      const updatedTarget = res?.data?.targetColumn ?? nextTarget;
+      setSelectedDataset((prev) => (prev ? { ...prev, targetColumn: updatedTarget } : prev));
+      setDatasets((prev) =>
+        prev.map((ds) => (ds._id === selectedDataset._id ? { ...ds, targetColumn: updatedTarget } : ds))
+      );
+      setUploadSuccess(
+        updatedTarget
+          ? `Target column updated to "${updatedTarget}".`
+          : 'Cleared default target column.'
+      );
+    } catch (err) {
+      setUploadError(err.message || 'Failed to update target column.');
+    } finally {
+      setIsUpdatingTarget(false);
+    }
+  };
+
   return (
     <div className="datasets-page">
       {/* Header Banner */}
@@ -259,6 +286,10 @@ export default function DatasetsPage() {
           columns={selectedDataset.columns || []}
           datasetName={selectedDataset.name}
           rowCount={selectedDataset.rowCount}
+          headers={selectedDataset.headers || selectedDataset.columns?.map((c) => c.name) || []}
+          targetColumn={selectedDataset.targetColumn || ''}
+          onTargetChange={isAuthenticated && !String(selectedDataset._id || '').startsWith('benchmark-') ? handleTargetChange : null}
+          isUpdatingTarget={isUpdatingTarget}
         />
       )}
 

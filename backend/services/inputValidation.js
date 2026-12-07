@@ -67,12 +67,18 @@ export function resolveSchema(headers, rows, schema) {
   });
 }
 export function validateTarget(headers, rows, targetCol, taskType) {
-  if (taskType !== 'classification') throw inputError('Only explicit classification tasks are supported for benchmarking/target-conditioned synthesis');
+  if (!['classification', 'regression'].includes(taskType)) throw inputError('taskType must be classification or regression');
   const index = headers.indexOf(targetCol);
   if (index < 0 || headers.length < 2) throw inputError('Select a target column and at least one feature');
   const labels = rows.map(r => r[index]);
   if (labels.some(isMissing)) throw inputError('Target labels cannot be missing');
-  const classes = new Set(labels.map(v => JSON.stringify(v)));
-  if (classes.size < 2 || classes.size > 50) throw inputError('Classification requires 2–50 classes; regression is not supported');
+  if (taskType === 'classification') {
+    const classes = new Set(labels.map(v => JSON.stringify(v)));
+    if (classes.size < 2 || classes.size > 50) throw inputError('Classification requires 2–50 classes');
+  } else {
+    const nums = labels.map(parseNumeric);
+    if (nums.some(v => v === null)) throw inputError('Regression target must contain finite numeric values');
+    if (new Set(nums).size < 2) throw inputError('Regression target requires at least two distinct numeric values');
+  }
   return index;
 }

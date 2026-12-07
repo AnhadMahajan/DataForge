@@ -202,11 +202,11 @@ export async function executeSynthesis({
   validateGeneration(headers, data, rowCount, seed, algorithm, params);
   const columns = resolveSchema(headers, data, schema);
   const targetIdx = targetCol !== undefined ? validateTarget(headers, data, targetCol, taskType) : -1;
-  if (taskType !== undefined && taskType !== 'classification') throw inputError('Unsupported taskType');
-  if (algorithm === 'smote' && targetIdx === -1) throw inputError('SMOTE requires an explicit classification target');
+  if (taskType !== undefined && !['classification', 'regression'].includes(taskType)) throw inputError('Unsupported taskType');
+  if (algorithm === 'smote' && (targetIdx === -1 || taskType !== 'classification')) throw inputError('SMOTE requires an explicit classification target');
   const groups = new Map();
   for (const row of data) {
-    const key = targetIdx < 0 ? 'all' : JSON.stringify(row[targetIdx]);
+    const key = targetIdx < 0 || taskType === 'regression' ? 'all' : JSON.stringify(row[targetIdx]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
@@ -222,11 +222,12 @@ export async function executeSynthesis({
     const group = eligible.find(g => (choice -= g.length) < 0) ?? eligible.at(-1);
     counts.set(group, counts.get(group) + 1);
   }
+  const effectiveTargetIdx = taskType === 'regression' ? -1 : targetIdx;
   const syntheticData = eligible.flatMap(rows => generateGroup({
     rows,
     count: counts.get(rows),
     schema: columns,
-    targetIdx,
+    targetIdx: effectiveTargetIdx,
     algorithm,
     params,
     prng

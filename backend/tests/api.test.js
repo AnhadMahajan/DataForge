@@ -331,3 +331,52 @@ test('profilingService computes empirical IQR bounds and sample dataset import s
   assert.equal(createdDoc.targetColumn, 'ChurnRisk');
   assert.equal(res.body.data.rowCount, 280);
 });
+
+test('PATCH /api/datasets/:id validates targetColumn header and scopes update to owner', async t => {
+  t.mock.method(User, 'findById', () => query({ _id: userId }));
+  const originalState = mongoose.connection.readyState;
+  mongoose.connection.readyState = 1;
+  t.after(() => { mongoose.connection.readyState = originalState; });
+
+  let findFilter;
+  const mockDataset = {
+    _id: resourceId,
+    name: 'Churn',
+    headers: ['tenure', 'charges', 'churn'],
+    targetColumn: 'churn',
+    async save() { return this; },
+  };
+  t.mock.method(Dataset, 'findOne', async f => { findFilter = f; return mockDataset; });
+  const request = await serve(t);
+
+  const okRes = await request(`/api/datasets/${resourceId}`, 'PATCH', { targetColumn: 'charges' }, true);
+  assert.equal(okRes.status, 200);
+  assert.deepEqual(findFilter, { _id: resourceId, createdBy: userId });
+  assert.equal(okRes.body.data.targetColumn, 'charges');
+
+  const badRes = await request(`/api/datasets/${resourceId}`, 'PATCH', { targetColumn: 'missing_col' }, true);
+  assert.equal(badRes.status, 400);
+});
+
+test('POST /api/evaluation/tstr supports continuous regression targets and multi-seed runs', async t => {
+  t.mock.method(User, 'findById', () => query({ _id: userId }));
+  t.mock.method(SynthesisJob, 'create', async v => ({ ...v, _id: resourceId }));
+  t.mock.method(EvaluationReport, 'create', async v => ({ ...v, _id: resourceId }));
+  const request = await serve(t);
+
+  const res = await request('/api/evaluation/tstr', 'POST', {
+    headers: ['x', 'y'],
+    realData: Array.from({ length: 40 }, (_, i) => [i + 1, (i + 1) * 3]),
+    targetCol: 'y',
+    taskType: 'regression',
+    algorithm: 'copula',
+    rowCount: 40,
+    runs: 3,
+    seed: 10,
+  }, true);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.taskType, 'regression');
+  assert.equal(res.body.data.runs, 3);
+  assert.equal(res.body.data.summaryStats.runsExecuted, 3);
+  assert.ok(Number.isFinite(res.body.data.syntheticR2));
+});

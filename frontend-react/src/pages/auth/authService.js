@@ -64,6 +64,19 @@ export async function fetchCurrentUser() {
 }
 
 /**
+ * Change password for the currently authenticated user.
+ */
+export async function changePassword(currentPassword, newPassword) {
+  return apiRequest('/auth/password', {
+    method: 'PUT',
+    body: JSON.stringify({
+      currentPassword,
+      newPassword,
+    }),
+  });
+}
+
+/**
  * Sign out the current user by clearing the stored JWT token.
  */
 export function logoutUser() {

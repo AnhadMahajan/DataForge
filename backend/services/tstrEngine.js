@@ -2,6 +2,22 @@ import { createHash } from 'node:crypto';
 import { createPrng, executeSynthesis } from './synthesisEngine.js';
 import { inputError, validateMatrix, validateTarget, integer, checkWork, resolveSchema } from './inputValidation.js';
 import { parseNumeric, isMissing } from './profilingService.js';
+export function randomSplit(rowCount, testSize, seed) {
+  if (!Number.isFinite(testSize) || testSize <= 0 || testSize >= 1) throw inputError('testSize must be in (0, 1)');
+  integer(seed, 'seed', 1, 2147483646);
+  if (rowCount < 4) throw inputError('At least 4 rows are required for a regression holdout split');
+  const indices = Array.from({ length: rowCount }, (_, i) => i);
+  const random = createPrng(seed);
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const count = Math.max(1, Math.min(rowCount - 2, Math.floor(rowCount * testSize)));
+  return {
+    testIndices: indices.slice(0, count),
+    trainIndices: indices.slice(count)
+  };
+}
 export function stratifiedSplit(headers, rows, targetCol, testSize, seed) {
   if (!Number.isFinite(testSize) || testSize <= 0 || testSize >= 1) throw inputError('testSize must be in (0, 1)');
   integer(seed, 'seed', 1, 2147483646);
@@ -108,6 +124,47 @@ export function evaluatePredictions(actual, predicted, classes) {
   };
 }
 
+function predictRegression(train, targets, queries) {
+  return queries.map(query => {
+    const best = [];
+    train.forEach((row, index) => {
+      const distance = row.reduce((s, v, i) => s + (v - query[i]) ** 2, 0);
+      best.push({ distance, index });
+      best.sort((a, b) => a.distance - b.distance || a.index - b.index);
+      if (best.length > 3) best.pop();
+    });
+    const k = best.length || 1;
+    return best.reduce((sum, b) => sum + targets[b.index], 0) / k;
+  });
+}
+export function evaluateRegressionPredictions(actual, predicted) {
+  const n = actual.length || 1;
+  const meanY = actual.reduce((s, v) => s + v, 0) / n;
+  let sse = 0;
+  let sst = 0;
+  let absErr = 0;
+  for (let i = 0; i < actual.length; i++) {
+    const err = actual[i] - predicted[i];
+    sse += err * err;
+    absErr += Math.abs(err);
+    const diff = actual[i] - meanY;
+    sst += diff * diff;
+  }
+  const mse = sse / n;
+  return {
+    rmse: Math.sqrt(mse),
+    mae: absErr / n,
+    r2: sst > 0 ? 1 - sse / sst : (sse === 0 ? 1 : 0)
+  };
+}
+function meanAndStd(values) {
+  if (!values.length) return { mean: null, std: null };
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  if (values.length === 1) return { mean, std: 0 };
+  const variance = values.reduce((s, v) => s + (v - mean) ** 2, 0) / (values.length - 1);
+  return { mean, std: Math.sqrt(variance) };
+}
+
 // This entry point owns the split AND synthesis. Pre-generated rows cannot establish provenance.
 export async function executeTstrBenchmark({
   headers,
@@ -118,6 +175,7 @@ export async function executeTstrBenchmark({
   modelType = 'knn',
   testSize = .25,
   seed = 42,
+  runs = 1,
   algorithm = 'copula',
   rowCount = 100,
   params = {},
@@ -125,74 +183,213 @@ export async function executeTstrBenchmark({
 }) {
   if (syntheticData !== undefined) throw inputError('TSTR generates its own training data; pre-generated syntheticData is not accepted');
   if (modelType !== 'knn') throw inputError('Only modelType knn is supported');
+  integer(runs, 'runs', 1, 5);
   validateMatrix(headers, realData, 'realData');
   const targetIdx = validateTarget(headers, realData, targetCol, taskType);
-  const {
-    trainIndices,
-    testIndices
-  } = stratifiedSplit(headers, realData, targetCol, testSize, seed);
-  const trainRows = trainIndices.map(i => realData[i]),
-    testRows = testIndices.map(i => realData[i]);
-  const preprocessing = fitPreprocessor(headers, trainRows, targetCol, schema);
-  checkWork(testRows.length * (trainRows.length * (algorithm === 'smote' ? 2 : 1) + rowCount) * preprocessing.width);
-  const generated = await executeSynthesis({
-    headers,
-    data: trainRows,
-    algorithm,
-    rowCount,
-    params,
+  const datasetHash = createHash('sha256').update(JSON.stringify({ headers, realData })).digest('hex');
+
+  const splitResults = [];
+  for (let r = 0; r < runs; r++) {
+    const splitSeed = seed + r;
+    const {
+      trainIndices,
+      testIndices
+    } = taskType === 'classification'
+      ? stratifiedSplit(headers, realData, targetCol, testSize, splitSeed)
+      : randomSplit(realData.length, testSize, splitSeed);
+    const trainRows = trainIndices.map(i => realData[i]);
+    const testRows = testIndices.map(i => realData[i]);
+    const preprocessing = fitPreprocessor(headers, trainRows, targetCol, schema);
+    checkWork((r + 1) * testRows.length * (trainRows.length * (algorithm === 'smote' ? 2 : 1) + rowCount) * preprocessing.width);
+    const generated = await executeSynthesis({
+      headers,
+      data: trainRows,
+      algorithm,
+      rowCount,
+      params,
+      seed: splitSeed,
+      targetCol,
+      taskType,
+      schema: preprocessing.schema
+    });
+    const modelRows = algorithm === 'smote' ? [...trainRows, ...generated.syntheticData] : generated.syntheticData;
+    const trainX = preprocessing.transform(trainRows);
+    const modelX = preprocessing.transform(modelRows);
+    const queries = preprocessing.transform(testRows);
+
+    if (taskType === 'classification') {
+      const classes = [...new Set(trainRows.map(row => JSON.stringify(row[targetIdx])))].sort();
+      const actual = testRows.map(row => JSON.stringify(row[targetIdx]));
+      const baseline = evaluatePredictions(actual, predict(trainX, trainRows.map(row => JSON.stringify(row[targetIdx])), queries, classes), classes);
+      const synthetic = evaluatePredictions(actual, predict(modelX, modelRows.map(row => JSON.stringify(row[targetIdx])), queries, classes), classes);
+      splitResults.push({
+        splitSeed,
+        trainIndices,
+        testIndices,
+        trainRows,
+        testRows,
+        modelRows,
+        preprocessing,
+        generated,
+        baseline,
+        synthetic,
+        classes: classes.map(c => JSON.parse(c)),
+        macroF1Lift: synthetic.f1 - baseline.f1,
+        tstrRetention: baseline.accuracy > 0 ? 100 * synthetic.accuracy / baseline.accuracy : null
+      });
+    } else {
+      const actual = testRows.map(row => parseNumeric(row[targetIdx]));
+      const baseline = evaluateRegressionPredictions(actual, predictRegression(trainX, trainRows.map(row => parseNumeric(row[targetIdx])), queries));
+      const synthetic = evaluateRegressionPredictions(actual, predictRegression(modelX, modelRows.map(row => parseNumeric(row[targetIdx])), queries));
+      splitResults.push({
+        splitSeed,
+        trainIndices,
+        testIndices,
+        trainRows,
+        testRows,
+        modelRows,
+        preprocessing,
+        generated,
+        baseline,
+        synthetic,
+        classes: [],
+        r2Lift: synthetic.r2 - baseline.r2,
+        rmseDelta: synthetic.rmse - baseline.rmse
+      });
+    }
+  }
+
+  const primary = splitResults[0];
+  const benchmarkMode = algorithm === 'smote' ? 'AUGMENTED_TRTR' : 'TSTR';
+  const provenance = {
+    version: 2,
+    datasetHash,
+    trainIndices: primary.trainIndices,
+    testIndices: primary.testIndices,
     seed,
+    seeds: splitResults.map(s => s.splitSeed),
+    runs,
+    algorithm,
+    params,
+    rowCount,
     targetCol,
     taskType,
-    schema: preprocessing.schema
-  });
-  const modelRows = algorithm === 'smote' ? [...trainRows, ...generated.syntheticData] : generated.syntheticData;
-  const classes = [...new Set(trainRows.map(r => JSON.stringify(r[targetIdx])))].sort();
-  const actual = testRows.map(r => JSON.stringify(r[targetIdx]));
-  const queries = preprocessing.transform(testRows);
-  const baseline = evaluatePredictions(actual, predict(preprocessing.transform(trainRows), trainRows.map(r => JSON.stringify(r[targetIdx])), queries, classes), classes);
-  const synthetic = evaluatePredictions(actual, predict(preprocessing.transform(modelRows), modelRows.map(r => JSON.stringify(r[targetIdx])), queries, classes), classes);
-  const macroF1Lift = synthetic.f1 - baseline.f1;
+    schema: primary.preprocessing.schema
+  };
+
+  if (taskType === 'classification') {
+    const baseF1Stats = meanAndStd(splitResults.map(s => s.baseline.f1));
+    const synF1Stats = meanAndStd(splitResults.map(s => s.synthetic.f1));
+    const baseAccStats = meanAndStd(splitResults.map(s => s.baseline.accuracy));
+    const synAccStats = meanAndStd(splitResults.map(s => s.synthetic.accuracy));
+    const liftStats = meanAndStd(splitResults.map(s => s.macroF1Lift));
+    const retVals = splitResults.map(s => s.tstrRetention).filter(v => v !== null);
+    const retStats = meanAndStd(retVals);
+    return {
+      targetColumn: targetCol,
+      taskType,
+      modelType,
+      baselineAccuracy: baseAccStats.mean,
+      baselineF1: baseF1Stats.mean,
+      syntheticAccuracy: synAccStats.mean,
+      syntheticF1: synF1Stats.mean,
+      macroF1Lift: liftStats.mean,
+      deltaF1: liftStats.mean,
+      tstrRetention: retStats.mean,
+      baseline: primary.baseline,
+      synthetic: primary.synthetic,
+      classes: primary.classes,
+      confusionMatrix: primary.synthetic.confusionMatrix,
+      summaryStats: {
+        metric: 'macroF1',
+        runsExecuted: runs,
+        seeds: provenance.seeds,
+        baselineMean: baseF1Stats.mean,
+        baselineStd: baseF1Stats.std,
+        syntheticMean: synF1Stats.mean,
+        syntheticStd: synF1Stats.std,
+        liftMean: liftStats.mean,
+        liftStd: liftStats.std,
+        accuracyRetentionMean: retStats.mean,
+        accuracyRetentionStd: retStats.std,
+        perRun: splitResults.map(s => ({
+          seed: s.splitSeed,
+          baselineAccuracy: s.baseline.accuracy,
+          baselineF1: s.baseline.f1,
+          syntheticAccuracy: s.synthetic.accuracy,
+          syntheticF1: s.synthetic.f1,
+          macroF1Lift: s.macroF1Lift
+        }))
+      },
+      verdict: 'EXPLORATORY',
+      benchmarkMode,
+      runs,
+      testSize,
+      actualTestFraction: primary.testRows.length / realData.length,
+      testSampleCount: primary.testRows.length,
+      realTrainSampleCount: primary.trainRows.length,
+      trainSampleCount: primary.modelRows.length,
+      provenance,
+      generated: primary.generated,
+      trainRows: primary.trainRows
+    };
+  }
+
+  const baseR2Stats = meanAndStd(splitResults.map(s => s.baseline.r2));
+  const synR2Stats = meanAndStd(splitResults.map(s => s.synthetic.r2));
+  const baseRmseStats = meanAndStd(splitResults.map(s => s.baseline.rmse));
+  const synRmseStats = meanAndStd(splitResults.map(s => s.synthetic.rmse));
+  const baseMaeStats = meanAndStd(splitResults.map(s => s.baseline.mae));
+  const synMaeStats = meanAndStd(splitResults.map(s => s.synthetic.mae));
+  const r2LiftStats = meanAndStd(splitResults.map(s => s.r2Lift));
+  const rmseDeltaStats = meanAndStd(splitResults.map(s => s.rmseDelta));
   return {
     targetColumn: targetCol,
     taskType,
     modelType,
-    baselineAccuracy: baseline.accuracy,
-    baselineF1: baseline.f1,
-    syntheticAccuracy: synthetic.accuracy,
-    syntheticF1: synthetic.f1,
-    macroF1Lift,
-    deltaF1: macroF1Lift,
-    tstrRetention: baseline.accuracy > 0 ? 100 * synthetic.accuracy / baseline.accuracy : null,
-    baseline,
-    synthetic,
-    classes: classes.map(c => JSON.parse(c)),
-    confusionMatrix: synthetic.confusionMatrix,
-    verdict: 'EXPLORATORY',
-    benchmarkMode: algorithm === 'smote' ? 'AUGMENTED_TRTR' : 'TSTR',
-    runs: 1,
-    testSize,
-    actualTestFraction: testRows.length / realData.length,
-    testSampleCount: testRows.length,
-    realTrainSampleCount: trainRows.length,
-    trainSampleCount: modelRows.length,
-    provenance: {
-      version: 2,
-      datasetHash: createHash('sha256').update(JSON.stringify({
-        headers,
-        realData
-      })).digest('hex'),
-      trainIndices,
-      testIndices,
-      seed,
-      algorithm,
-      params,
-      rowCount,
-      targetCol,
-      taskType,
-      schema: preprocessing.schema
+    baselineR2: baseR2Stats.mean,
+    baselineRmse: baseRmseStats.mean,
+    baselineMae: baseMaeStats.mean,
+    syntheticR2: synR2Stats.mean,
+    syntheticRmse: synRmseStats.mean,
+    syntheticMae: synMaeStats.mean,
+    r2Lift: r2LiftStats.mean,
+    rmseDelta: rmseDeltaStats.mean,
+    baseline: primary.baseline,
+    synthetic: primary.synthetic,
+    classes: [],
+    confusionMatrix: [],
+    summaryStats: {
+      metric: 'r2',
+      runsExecuted: runs,
+      seeds: provenance.seeds,
+      baselineMean: baseR2Stats.mean,
+      baselineStd: baseR2Stats.std,
+      syntheticMean: synR2Stats.mean,
+      syntheticStd: synR2Stats.std,
+      liftMean: r2LiftStats.mean,
+      liftStd: r2LiftStats.std,
+      rmseBaselineMean: baseRmseStats.mean,
+      rmseSyntheticMean: synRmseStats.mean,
+      perRun: splitResults.map(s => ({
+        seed: s.splitSeed,
+        baselineR2: s.baseline.r2,
+        baselineRmse: s.baseline.rmse,
+        syntheticR2: s.synthetic.r2,
+        syntheticRmse: s.synthetic.rmse,
+        r2Lift: s.r2Lift
+      }))
     },
-    generated,
-    trainRows
+    verdict: 'EXPLORATORY',
+    benchmarkMode,
+    runs,
+    testSize,
+    actualTestFraction: primary.testRows.length / realData.length,
+    testSampleCount: primary.testRows.length,
+    realTrainSampleCount: primary.trainRows.length,
+    trainSampleCount: primary.modelRows.length,
+    provenance,
+    generated: primary.generated,
+    trainRows: primary.trainRows
   };
 }

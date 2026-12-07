@@ -10,6 +10,7 @@ import {
   importSampleDataset,
   getDatasets,
   getDatasetById,
+  updateDataset,
   deleteDataset,
 } from '../controllers/datasetController.js';
 
@@ -23,9 +24,10 @@ router.post('/sample', importSampleDataset);
 router.route('/')
   .get(getDatasets);
 
-// Single dataset inspection (metadata + sample row preview) and deletion
+// Single dataset inspection (metadata + sample row preview), metadata update, and deletion
 router.route('/:id')
   .get(getDatasetById)
+  .patch(updateDataset)
   .delete(deleteDataset);
 
 export default router;

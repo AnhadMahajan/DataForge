@@ -753,9 +753,78 @@
 .profile-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   padding-top: 0.9rem;
   border-top: 1px solid #465043;
+}
+
+.auth-btn-secondary {
+  background: #192019;
+  color: #f2f3e9;
+  border: 1px solid #576354;
+}
+
+.auth-btn-secondary:hover:not(:disabled) {
+  border-color: #d6f885;
+  color: #d6f885;
+}
+
+.profile-password-panel {
+  background: #192019;
+  border: 1px solid #465043;
+  border-radius: 8px;
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.profile-password-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.profile-password-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+@media (max-width: 560px) {
+  .profile-password-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.profile-password-panel .auth-input {
+  padding: 0.68rem 0.85rem;
+}
+
+.profile-password-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-pw-feedback {
+  font-family: Consolas, var(--font-mono), monospace;
+  font-size: 0.76rem;
+  padding: 0.48rem 0.7rem;
+  border-radius: 6px;
+}
+
+.profile-pw-feedback.error {
+  color: #fecaca;
+  background: rgba(185, 28, 28, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+
+.profile-pw-feedback.success {
+  color: #d6f885;
+  background: rgba(214, 248, 133, 0.1);
+  border: 1px solid rgba(214, 248, 133, 0.35);
 }
 
 /* Loading & Spinner */

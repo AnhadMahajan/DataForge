@@ -5,8 +5,8 @@ React/Vite calls Express controllers and pure JavaScript services; MongoDB store
 
 ## Supported science
 - Generators: `copula`, `kde`, `smote`, `gaussian_jitter`. Unknown algorithms (including ADASYN) return 400.
-- Classification targets are explicit (`targetCol`, `taskType: "classification"`), nonmissing, with 2–50 classes. Numeric labels remain labels. SMOTE adds rows to the smallest class(es), with at least two training rows required in each sampled class.
-- Benchmarks support `modelType: "knn"` only. All results are `EXPLORATORY`, from one stratified holdout. No regression, multi-model comparison, significance claim or automatic recommendation is made.
+- Classification targets (`targetCol`, `taskType: "classification"`, 2–50 discrete nonmissing classes) and continuous regression targets (`targetCol`, `taskType: "regression"`, finite numeric values with $\ge 2$ distinct values) are explicitly supported. SMOTE adds rows to the smallest classification class(es) and is rejected for regression or unlabeled runs.
+- Benchmarks support `modelType: "knn"` only (`3`-NN classifier for classification accuracy/F1/confusion matrix; `3`-NN regressor for continuous $R^2$/RMSE/MAE), across `runs: 1..5` holdout seeds (`mean ± std` in `summaryStats`). All results are `EXPLORATORY`, without multi-model comparison, statistical significance claims, or automatic deployment recommendations.
 - SMOTE evaluates augmented real training (`benchmarkMode: "AUGMENTED_TRTR"`); density generators evaluate synthetic-only training (`"TSTR"`). Both models use the same real-training-fitted imputation/scaling/category vocabulary and untouched real test rows.
 - The benchmark owns splitting and generation. It rejects `syntheticData`, `synthesisJobId` and `syntheticJobId`. Standalone synthesis jobs remain useful for export/fidelity auditing but cannot establish holdout provenance retroactively.
 - Persisted version-2 provenance includes source hash, train/test indices, seed, schema and algorithm parameters. A source hash identifies a dataset version; immutable source snapshots are not retained automatically. Historical reports are marked `LEGACY_UNVERIFIED` and must be recomputed.
@@ -35,7 +35,7 @@ Authenticated `POST /api/evaluation/tstr` (or `/api/benchmark/tstr`):
 Alternatively provide `headers` and `realData`. Responses contain `data.job` (including exportable `jobId`), `data.fidelity`, `data.tstrBenchmark` and provenance. Persistence errors return errors, never ephemeral success IDs or demo metrics. If report persistence fails after job creation, the completed job remains in the owner's job list; rerunning creates another job.
 
 ## Access and configuration
-All dataset/job/report/export routes and legacy compute aliases require authentication and owner-scoped queries. Admin role is not an implicit cross-user bypass. Ownerless records are inaccessible; nothing is automatically claimed. Legacy publicly credentialed identities `admin@dataforge.ai` and `researcher@dataforge.ai` are retired, including existing tokens.
+- `PATCH /api/datasets/:id` updates owner-scoped mutable metadata (`targetColumn` validated against `dataset.headers`, or `name`); `POST /api/datasets/sample` imports a 280-row Customer Churn Benchmark into the signed-in account. All dataset/job/report/export routes (except public `GET /api/export` metadata and `GET /api/health`) require single-account JWT authentication and strict owner-scoped queries (`role` and `authorize` have been removed). Retired demo identities `admin@dataforge.ai` and `researcher@dataforge.ai` remain blocked.
 
 Set a unique random `JWT_SECRET` of at least 32 characters. Published defaults are rejected at startup. Generate one with:
 
@@ -60,5 +60,4 @@ Demo seeding requires `ALLOW_DEMO_SEED=true`, a nonproduction environment and a 
 
 ## Verification
 
-The browser smoke test could not reach the development server from the available browser tools. Frontend compilation passed; interactive rendering remains a staging/manual check.
-`npm test`, `npm run backend:test`, and `node test-suite.js` run the same current Node tests and return failure exit codes. HTTP tests use mocked model methods with disposable local listeners; science tests are in-memory. They never load `.env` or touch Atlas. `npm run build` validates the frontend bundle.
+Verified on `2026-12-07`: `npm test` (`43/43` tests passing across `api.test.js` and `science.test.js`), `cd frontend-react && npm run build` (clean production bundle, zero chunk-size warnings), and live Vercel + local Vite Playwright MCP E2E verification (`/auth` specimen switcher + password rotation, `/datasets` sample import + categorical balance bars + target update, `/synthesizer` per-column fidelity table + regression/multi-seed benchmarks + report side-by-side comparison, `/exports` job selection + PostgreSQL DDL preview + `AuditLogTable`). HTTP tests mock Mongoose models with disposable local listeners; science tests are in-memory.

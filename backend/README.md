@@ -1,6 +1,6 @@
 # Current API behavior
 
-See [review fixes and rollout](../docs/review-fixes.md) for the authoritative classification-only API, ownership rules, limits and migration steps. Existing synthetic jobs cannot be submitted to TSTR; the server generates a new holdout-safe job.
+See [review fixes and rollout](../docs/review-fixes.md) for the authoritative API contract, ownership rules, classification/regression KNN benchmarks, limits, and deployment notes. Existing synthetic jobs cannot be submitted to TSTR; the server generates a new holdout-safe job.
 
 # DataForge — Express.js & MongoDB MVC Backend (v2.0)
 
@@ -33,15 +33,15 @@ backend/
 │   ├── DataForge_API_Collection.json     # Thunder Client suite with sample bodies
 │   └── DataForge_Postman_Collection.json # Postman v2.1.0 collection with env variables
 ├── middlewares/
-│   ├── authMiddleware.js     # JWT Bearer verification, retired-user guard & RBAC enforcement
+│   ├── authMiddleware.js     # JWT Bearer verification & retired-user guard
 │   ├── errorMiddleware.js    # Centralized error handler (CastError, ValidationError, JWT)
 │   └── uploadMiddleware.js   # Multer file upload filter for CSV/JSON
 ├── models/
 │   ├── AuditLog.js           # Compliance audit logging (IP, User-Agent, action, user)
-│   ├── Dataset.js            # Dataset metadata, column profiles & data matrices
+│   ├── Dataset.js            # Dataset metadata, column profiles, targetColumn & data matrices
 │   ├── EvaluationReport.js   # Audit metrics, v2 split provenance & KNN benchmark results
 │   ├── SynthesisJob.js       # Synthesis jobs, parameters, seed & previews
-│   └── User.js               # User accounts with bcrypt hashing & RBAC roles
+│   └── User.js               # Single unified account schema with bcrypt password hashing
 ├── routes/
 │   ├── authRoutes.js         # /api/auth endpoints
 │   ├── datasetRoutes.js      # /api/datasets endpoints
@@ -54,7 +54,7 @@ backend/
 │   ├── inputValidation.js    # Cell/row/byte/work budget & schema validation
 │   ├── profilingService.js   # Statistical column profiling
 │   ├── synthesisEngine.js    # Copula, KDE, SMOTE & Gaussian Jitter engines
-│   └── tstrEngine.js         # KNN-only exploratory holdout benchmark (TSTR / AUGMENTED_TRTR)
+│   └── tstrEngine.js         # KNN exploratory holdout benchmark (classification TSTR/TRTR & regression R²/RMSE/MAE, 1–5 splits)
 ├── tests/
 │   ├── api.test.js           # Isolated HTTP security, auth, ownership & export tests
 │   └── science.test.js       # In-memory synthesis, split isolation & statistical tests
@@ -70,7 +70,7 @@ backend/
 
 ### Module Responsibilities
 - **Person 1 (Lead Architect)**: Mathematical Synthesis Engine & Empirical TSTR Benchmarking (`synthesisController.js`, `evaluationController.js`, `synthesisEngine.js`).
-- **Person 2 (Auth & Security)**: JWT Authentication & Role-Based Access Control (`User.js`, `authController.js`, `authMiddleware.js`).
+- **Person 2 (Auth & Security)**: Single Unified Account Auth & Security (`User.js`, `authController.js`, `authMiddleware.js`).
 - **Person 3 (Ingestion & Profiling)**: Tabular Upload & Statistical Profiler (`Dataset.js`, `datasetController.js`, `profilingService.js`).
 - **Person 4 (Export, Telemetry & DevOps)**: Multi-Format Export Engine, Compliance Audit Logging, Live Telemetry, Docker, Render Blueprint & Postman Suite (`AuditLog.js`, `exportController.js`, `exportRoutes.js`, `healthRoutes.js`, `Dockerfile`, `render.yaml`, Postman/Thunder collections).
 

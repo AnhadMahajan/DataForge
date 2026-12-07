@@ -95,6 +95,17 @@ export async function importSampleDataset() {
   });
 }
 
+export async function updateDatasetTarget(id, targetColumn) {
+  if (!id) {
+    throw new Error('Dataset ID is required');
+  }
+
+  return apiRequest(`/datasets/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ targetColumn }),
+  });
+}
+
 export async function deleteDataset(id) {
   if (!id) {
     throw new Error('Dataset ID is required for deletion');
@@ -109,5 +120,7 @@ export default {
   listDatasets,
   getDatasetById,
   uploadDataset,
+  importSampleDataset,
+  updateDatasetTarget,
   deleteDataset,
 };

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -7,10 +8,14 @@ import {
   FileDown,
   FlaskConical,
   KeyRound,
+  Loader2,
+  Lock,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
 import { getAuthToken } from '../../api/client';
+import { changePassword } from './authService';
+import PasswordStrengthMeter from './PasswordStrengthMeter';
 
 function getInitials(name, email) {
   if (name && name.trim()) {
@@ -43,6 +48,35 @@ function formatDate(isoDate) {
 export default function ProfileCard({ user, onLogout }) {
   const token = getAuthToken();
   const hasActiveJwt = Boolean(token);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState({ type: '', message: '' });
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setPwFeedback({ type: '', message: '' });
+    if (!currentPassword || !newPassword) {
+      setPwFeedback({ type: 'error', message: 'Enter both your current and new password.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwFeedback({ type: 'error', message: 'New password must be at least 6 characters.' });
+      return;
+    }
+    setIsUpdating(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwFeedback({ type: 'success', message: 'Password updated successfully.' });
+    } catch (err) {
+      setPwFeedback({ type: 'error', message: err.message || 'Could not update password.' });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
 
   return (
     <div className="auth-card auth-portal-card auth-card-accent profile-card">
@@ -118,7 +152,66 @@ export default function ProfileCard({ user, onLogout }) {
         </div>
       </div>
 
+      {showPasswordForm && (
+        <form className="profile-password-panel" onSubmit={handlePasswordSubmit}>
+          <div className="profile-password-head">
+            <span className="profile-meta-label">Rotate account password</span>
+            <span className="auth-field-hint">MIN 6 CHARS</span>
+          </div>
+          {pwFeedback.message && (
+            <div className={`profile-pw-feedback ${pwFeedback.type}`}>
+              {pwFeedback.message}
+            </div>
+          )}
+          <div className="profile-password-fields">
+            <input
+              type="password"
+              className="auth-input"
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              disabled={isUpdating}
+              autoComplete="current-password"
+              aria-label="Current password"
+            />
+            <input
+              type="password"
+              className="auth-input"
+              placeholder="New password (min 6 chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              disabled={isUpdating}
+              autoComplete="new-password"
+              aria-label="New password"
+            />
+          </div>
+          <PasswordStrengthMeter password={newPassword} />
+          <div className="profile-password-actions">
+            <button
+              type="submit"
+              className="auth-btn auth-btn-primary"
+              disabled={isUpdating}
+            >
+              {isUpdating ? <Loader2 size={15} className="auth-spinner" /> : <Lock size={15} />}
+              <span>{isUpdating ? 'Updating...' : 'Save New Password'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
       <div className="profile-actions">
+        <button
+          type="button"
+          className="auth-btn auth-btn-secondary"
+          onClick={() => {
+            setShowPasswordForm((v) => !v);
+            setPwFeedback({ type: '', message: '' });
+          }}
+        >
+          <Lock size={15} />
+          <span>{showPasswordForm ? 'Close Password Form' : 'Change Password'}</span>
+        </button>
+
         <button
           type="button"
           className="auth-btn auth-btn-danger"

@@ -2,7 +2,7 @@
 
 [![Live Production App](https://img.shields.io/badge/Production%20App-data--forge--mocha.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://data-forge-mocha.vercel.app)
 [![Live API Telemetry](https://img.shields.io/badge/API%20Telemetry-200%20OK%20Atlas-06b6d4?style=for-the-badge&logo=express&logoColor=white)](https://data-forge-mocha.vercel.app/api/health)
-[![Frontend React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20R3F%20%2B%20Spline-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend-react/README.md)
+[![Frontend React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20R3F%20%2B%20Three.js-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend-react/README.md)
 [![MongoDB Atlas](https://img.shields.io/badge/Database-MongoDB%20Atlas%20Cluster-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/cloud/atlas)
 [![Express.js](https://img.shields.io/badge/Backend-Express.js%204.21-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 [![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -85,13 +85,13 @@ This naive approach introduces three critical failure modes:
 CSV/JSON ingestion normalizes headers and infers numeric, categorical and date columns. Profiles expose missingness, numeric summaries and categorical frequencies. Currency/percentage strings are not automatically treated as numeric.
 
 ### Stage 2: Configure
-Choose the source dataset, explicit classification target, generator, row count and seed. Regression, ADASYN, SMOTE-Tomek, Bayesian networks and VAEs are not implemented.
+Choose the source dataset, explicit classification or continuous regression target, generator (`copula`, `kde`, `smote`, `gaussian_jitter`), row count, holdout repeats (`1..5`), and seed. ADASYN, SMOTE-Tomek, Bayesian networks, and VAEs are not implemented.
 
 ### Stage 3: Experiment
-The server creates a stratified holdout before fitting preprocessing or synthesis. Both classifiers are 3-NN. Copula/KDE/jitter use TSTR; SMOTE compares real training against real training plus generated minority rows. Provenance records source hash, split indices, parameters, schema and seed.
+The server isolates holdout rows before fitting preprocessing or synthesis (stratified splits for classification; deterministic random splits for regression). Both evaluator models are 3-NN (classifier for accuracy/F1/confusion matrix; regressor for $R^2$/RMSE/MAE). Copula/KDE/jitter use TSTR; SMOTE compares real training against real training plus generated minority rows (`AUGMENTED_TRTR`). Provenance records source hash, split indices, parameters, schema and seeds.
 
 ### Stage 4: Inspect
-Results are single-holdout `EXPLORATORY` measurements with accuracy, macro precision/recall/F1 and consistently ordered confusion matrices. They do not establish significance, causal explanations, privacy guarantees or a deployment recommendation. Grouped/temporal data requires a different splitting protocol.
+Results are exploratory `EXPLORATORY` holdout measurements (`mean ± std` when multi-seed `runs > 1`) paired with per-column KS/Wasserstein/TVD/missing-drift diagnostics. They do not establish statistical significance, causal explanations, privacy guarantees, or an automated deployment recommendation. Grouped/temporal data requires a different splitting protocol.
 
 ---
 
@@ -120,13 +120,12 @@ Audits report tied-value-correct KS distances, exact empirical Wasserstein-1 dis
 
 ## 🏗️ Hybrid Architecture (Cloud & Client)
 
-DataForge pairs a modern **React 18 + Vite 5 + Three.js / Spline** single-page application (`frontend-react/`) with a serverless **Express.js 4.21 MVC API** (`backend/`, exposed to Vercel via `api/index.js`) backed by **MongoDB Atlas**, plus resilient offline/evaluator fallbacks when running disconnected:
+DataForge pairs a modern **React 18 + Vite 5 + Three.js / React Three Fiber** single-page application (`frontend-react/`) with a serverless **Express.js 4.21 MVC API** (`backend/`, exposed to Vercel via `api/index.js`) backed by **MongoDB Atlas**, plus resilient offline/evaluator fallbacks when running disconnected:
 
 ```
                              ┌───────────────────────────────────────────────────────────┐
                              │            DataForge React SPA (frontend-react/)          │
-                             │    Vite 5 · React 18 · R3F / Three.js · Spline · GSAP     │
-                             │    Framer Motion · Anime.js · Lenis · Obsidian HUD UI     │
+                             │      Vite 5 · React 18 · R3F / Three.js · Studio UI       │
                              └─────────────────────────────┬─────────────────────────────┘
                                                            │
                        ┌───────────────────────────────────┴───────────────────────────────────┐
@@ -139,7 +138,7 @@ DataForge pairs a modern **React 18 + Vite 5 + Three.js / Spline** single-page a
        │ • /api/auth, /datasets, /synthesis    │◄───── Deterministic Demo ────►│ • Seeded Customer Churn benchmark     │
        │ • /api/evaluation, /export, /health   │       When Unauthenticated    │ • Local fallback synthesis & metrics  │
        │ • Live MongoDB Atlas Mongoose ODM     │       or Offline              │ • Interactive 3D manifold inspection  │
-       │ • JWT Bearer + bcrypt RBAC & AuditLog │                               │ • Browser Blob CSV/JSON/SQL downloads │
+       │ • Unified JWT Bearer + AuditLog       │                               │ • Browser Blob CSV/JSON/SQL downloads │
        └───────────────────┬───────────────────┘                               └───────────────────────────────────────┘
                            │
                            ▼
@@ -164,10 +163,10 @@ DataForge features a **Synthetic Data Studio** landing experience paired with an
 | Route | Component | Primary Function |
 |---|---|---|
 | `/` | [`Studio.jsx`](frontend-react/src/pages/Studio.jsx) | Synthetic Data Studio: [`StudioBookends.jsx`](frontend-react/src/pages/StudioBookends.jsx) distribution study video, 5-chapter Holdout Engine tour (`EngineScene.jsx`), and [`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx) interactive Wasserstein shift console & 3D instrument drawer (`SignatureDisplay` / `SignatureScene`). |
-| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | Drag-and-drop CSV/JSON ingestion (`UploadDropzone`), catalog search (`DatasetSearchBar`, `DatasetCatalogList`), statistical column profiling with IQR outlier bounds (`ColumnProfilerTable`), and 20-row slice previews (`PreviewRowsTable`). |
-| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Generative synthesis studio (`copula`, `kde`, `smote`, `gaussian_jitter`), interactive R3F 3D Real vs. Synthetic manifold inspection (`Manifold3DViewer`), 4-tier Fidelity & DCR audits (`privacyGuarantee: false`), and exploratory KNN holdout benchmarks (`TSTR` / `AUGMENTED_TRTR`). |
-| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | Multi-format exporter supporting RFC-4180 CSV (honoring delimiter), Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), `CodePreviewModal`, Blob downloads, and `AuditLogTable`. |
-| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | JWT authentication & RBAC portal (`LoginForm`, `SignupForm`, `PasswordStrengthMeter`, `RoleBadge`, `ProfileCard`). Retired demo logins are disabled. |
+| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | Drag-and-drop CSV/JSON ingestion (`UploadDropzone`), one-click `Import Sample Churn Dataset` (`POST /api/datasets/sample`), inline target switcher (`PATCH /api/datasets/:id`), catalog search, statistical column profiling with empirical IQR bounds & categorical balance bars (`ColumnProfilerTable`), and 20-row slice previews. |
+| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Generative synthesis studio (`copula`, `kde`, `smote`, `gaussian_jitter`), interactive R3F 3D Real vs. Synthetic manifold inspection (`Manifold3DViewer`), per-column KS/Wasserstein/TVD diagnostics (`privacyGuarantee: false`), classification/regression KNN holdout benchmarks (`1..5` splits), and side-by-side report comparison. |
+| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | Multi-format exporter supporting RFC-4180 CSV (honoring delimiter), Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), job selector dropdown, `CodePreviewModal`, Blob downloads, and owner-scoped `AuditLogTable`. |
+| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | Unified JWT account portal (`LoginForm`, `SignupForm`, `PasswordStrengthMeter`, `ProfileCard` with inline Change Password, `AuthSpecimenStage` 4-specimen 3D stage). Legacy role fields and retired demo logins are disabled. |
 
 ---
 
@@ -233,18 +232,16 @@ Monitors API engine health, active MongoDB Atlas connection state, roundtrip dat
 ### 2. Authentication & Identity Management
 
 #### `POST /api/auth/register`
-Creates a new researcher profile with salted bcrypt password hashing and assigned RBAC permissions.
+Creates a new unified studio account with salted bcrypt password hashing (`role` removed; any supplied role parameter is ignored).
 
 - **Request Body**:
 ```json
 {
   "name": "Dr. Sarah Chen",
   "email": "sarah.chen@university.edu",
-  "password": "SecurePassword123!",
-  "role": "researcher"
+  "password": "SecurePassword123!"
 }
 ```
-*Roles supported: `user`, `researcher`, `data_scientist`, `admin`.*
 
 - **Response `201 Created`**:
 ```json
@@ -254,14 +251,13 @@ Creates a new researcher profile with salted bcrypt password hashing and assigne
   "user": {
     "id": "6ae102bc899143a8153193a1",
     "name": "Dr. Sarah Chen",
-    "email": "sarah.chen@university.edu",
-    "role": "researcher"
+    "email": "sarah.chen@university.edu"
   }
 }
 ```
 
 #### `POST /api/auth/login`
-Authenticates researcher credentials and returns a signed JWT Bearer token valid for 7 days.
+Authenticates user credentials and returns a signed JWT Bearer token valid for 7 days.
 
 - **Request Body**:
 ```json
@@ -279,29 +275,13 @@ Authenticates researcher credentials and returns a signed JWT Bearer token valid
   "user": {
     "id": "6ae09c1a899143a815319200",
     "name": "Lead Researcher",
-    "email": "operator@example.com",
-    "role": "admin"
+    "email": "operator@example.com"
   }
 }
 ```
 
-#### `GET /api/auth/me`
-Retrieves the currently authenticated user's profile and workspace permissions.
-
-- **Headers**: `Authorization: Bearer <token>`
-- **Response `200 OK`**:
-```json
-{
-  "success": true,
-  "user": {
-    "id": "6ae09c1a899143a815319200",
-    "name": "Lead Researcher",
-    "email": "operator@example.com",
-    "role": "admin",
-    "createdAt": "2026-10-27T18:00:00.000Z"
-  }
-}
-```
+#### `GET /api/auth/me` & `PUT /api/auth/password`
+`GET /api/auth/me` retrieves the currently authenticated user's profile; `PUT /api/auth/password` rotates the account password after verifying `currentPassword`.
 
 ---
 
@@ -683,7 +663,7 @@ npm run build
 ```
 
 ### 2. Backend Security, API & Science Tests (`backend/tests/*.test.js`)
-Runs 35 isolated in-memory / mocked HTTP and science tests covering authentication, owner scoping, JWT secret validation, compute budgets, synthesis reproducibility, holdout isolation, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
+Runs 43 isolated in-memory / mocked HTTP and science tests covering authentication, owner scoping, JWT secret validation, compute budgets, synthesis reproducibility, holdout isolation, regression & multi-seed KNN benchmarks, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
 ```bash
 npm test
 # Equivalent aliases: npm run backend:test, node test-suite.js
@@ -723,20 +703,19 @@ DataForge/
 │   ├── public/
 │   │   ├── engine/                  # Holdout engine GLB, chapter WebPs & distribution-study.mp4
 │   │   ├── instruments/             # Workbench instrument GLBs & WebPs (profile, generate, export)
-│   │   ├── scenes/                  # particle-sphere.splinecode
 │   │   └── specimens/               # Specimen GLBs & SVGs (distribution, holdout, matrix)
 │   ├── src/
 │   │   ├── api/client.js            # Fetch wrapper, JWT storage & /api routing
-│   │   ├── components/              # Layout, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, three/, ui/
-│   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, exports/, auth/, showcase/
+│   │   ├── components/              # Layout, AuthSpecimenStage, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, ui/WebGLErrorBoundary
+│   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, exports/, auth/
 │   │   ├── App.jsx                  # React Router routes (/, /auth, /datasets, /synthesizer, /exports)
 │   │   ├── studio.css               # Studio design system & layout styles
 │   │   └── main.jsx                 # React 18 root mount
 │   ├── tools/                       # Blender Python asset build/render scripts (*.py)
 │   ├── index.html                   # SPA entry HTML
-│   ├── package.json                 # React, R3F, Drei, Three, Spline, GSAP, Lenis, Framer Motion, Anime.js
+│   ├── package.json                 # React, R3F, Drei, Three, Lucide React
 │   ├── README.md                    # Frontend module & architecture documentation
-│   └── vite.config.js               # Vite /api proxy to localhost:5000
+│   └── vite.config.js               # Vite /api proxy to localhost:5000 & manual vendor chunks
 │
 ├── MEMORY.md                        # Persistent project architecture & memory summary
 ├── package.json                     # Root orchestrator scripts ("dev", "backend", "build", "test")

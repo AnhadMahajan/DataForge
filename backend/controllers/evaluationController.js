@@ -90,7 +90,7 @@ export async function runTstrBenchmark(req, res, next) {
       seed: generated.seed,
       columnSchema: generated.schema,
       targetColumn: req.body.targetCol,
-      taskType: 'classification',
+      taskType: tstr.taskType,
       provenance: tstr.provenance,
       status: 'completed',
       syntheticData: generated.syntheticData,
@@ -107,7 +107,7 @@ export async function runTstrBenchmark(req, res, next) {
         modelType: 'knn',
         fidelity,
         tstrBenchmark: tstr,
-        runs: 1,
+        runs: tstr.runs,
         trainTestSplit: 1 - tstr.actualTestFraction,
         provenance: tstr.provenance,
         createdBy: req.user._id

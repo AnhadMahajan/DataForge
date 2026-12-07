@@ -471,6 +471,60 @@ export async function deleteDataset(req, res, next) {
 }
 
 /**
+ * @desc    Update mutable dataset metadata (e.g. targetColumn)
+ * @route   PATCH /api/datasets/:id
+ * @access  Authenticated
+ */
+export async function updateDataset(req, res, next) {
+  try {
+    await assertDbConnected(res);
+
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(404);
+      throw new Error(`Dataset with ID ${id} not found`);
+    }
+
+    const dataset = await Dataset.findOne(ownedId(id, req.user));
+    if (!dataset) {
+      res.status(404);
+      throw new Error(`Dataset with ID ${id} not found`);
+    }
+
+    if (req.body.targetColumn !== undefined) {
+      const nextTarget = req.body.targetColumn === '' || req.body.targetColumn === null
+        ? null
+        : String(req.body.targetColumn).trim();
+      if (nextTarget !== null && !dataset.headers.includes(nextTarget)) {
+        res.status(400);
+        throw new Error(`Target column "${nextTarget}" does not exist in dataset headers`);
+      }
+      dataset.targetColumn = nextTarget;
+    }
+
+    if (typeof req.body.name === 'string' && req.body.name.trim()) {
+      dataset.name = req.body.name.trim().slice(0, 120);
+    }
+
+    await dataset.save();
+
+    await AuditLog.record({
+      req,
+      action: 'DATASET_UPDATE',
+      resourceId: String(dataset._id),
+      details: { name: dataset.name, targetColumn: dataset.targetColumn },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: dataset,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * @desc    Import a personal copy of the Customer Churn Benchmark sample dataset
  * @route   POST /api/datasets/sample
  * @access  Authenticated
@@ -543,5 +597,6 @@ export default {
   importSampleDataset,
   getDatasets,
   getDatasetById,
+  updateDataset,
   deleteDataset,
 };

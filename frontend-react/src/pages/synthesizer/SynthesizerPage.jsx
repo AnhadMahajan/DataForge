@@ -14,9 +14,11 @@ import {
 import { getAuthToken } from '../../api/client';
 import {
   buildLocalDemoResult,
+  deleteEvaluationReport,
   deleteSynthesisJob,
   fetchDatasetPreview,
   fetchDatasetsForLab,
+  fetchEvaluationReports,
   fetchSynthesisJobs,
   runFidelityAudit,
   runSynthesisJob,
@@ -60,11 +62,13 @@ export default function SynthesizerPage() {
   const [realRows, setRealRows] = useState([]);
   const [realHeaders, setRealHeaders] = useState([]);
   const [runMode, setRunMode] = useState('benchmark'); // 'benchmark' | 'synthesize'
+  const [taskType, setTaskType] = useState('classification'); // 'classification' | 'regression'
   const [targetCol, setTargetCol] = useState('');
   const [demoMode, setDemoMode] = useState(false);
   const [algorithm, setAlgorithm] = useState('copula');
   const [sampleCount, setSampleCount] = useState(200);
   const [seed, setSeed] = useState(42);
+  const [runs, setRuns] = useState(1);
   const [testSize, setTestSize] = useState(0.25);
   const [bandwidthMultiplier, setBandwidthMultiplier] = useState(1);
   const [jitterStd, setJitterStd] = useState(0.05);
@@ -78,12 +82,18 @@ export default function SynthesizerPage() {
   const [auditResult, setAuditResult] = useState(null);
   const [tstrResult, setTstrResult] = useState(null);
   const [recentJobs, setRecentJobs] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [compareIds, setCompareIds] = useState([]);
 
   const loadJobs = useCallback(async () => {
     if (!getAuthToken()) return;
     try {
-      const jobs = await fetchSynthesisJobs(10);
+      const [jobs, evalReports] = await Promise.all([
+        fetchSynthesisJobs(10),
+        fetchEvaluationReports(),
+      ]);
       setRecentJobs(Array.isArray(jobs) ? jobs : []);
+      setReports(Array.isArray(evalReports) ? evalReports : []);
     } catch {
       // Ignore transient history errors
     }
@@ -98,7 +108,14 @@ export default function SynthesizerPage() {
           const first = list[0];
           const firstId = first._id || first.id || '';
           setDatasetId(firstId);
-          setTargetCol(first.targetColumn || '');
+          const initTarget = first.targetColumn || '';
+          setTargetCol(initTarget);
+          const colMeta = first.columns?.find((c) => c.name === initTarget);
+          if (colMeta?.dataType === 'numeric' && (colMeta.uniqueCount ?? 0) > 12) {
+            setTaskType('regression');
+          } else {
+            setTaskType('classification');
+          }
         }
       })
       .catch((error) => setNotice(error.message));
@@ -168,16 +185,17 @@ export default function SynthesizerPage() {
 
       if (runMode === 'benchmark') {
         if (!targetCol) {
-          throw new Error('Select a classification target column, or switch to "Synthesize + Fidelity Audit Only".');
+          throw new Error('Select a target column, or switch to "Synthesize + Audit Only".');
         }
         const response = await runTstrBenchmark({
           datasetId,
           targetCol,
-          taskType: 'classification',
+          taskType,
           modelType: 'knn',
           algorithm,
           rowCount: sampleCount,
           seed: Number(seed) || 42,
+          runs: Number(runs) || 1,
           testSize: Number(testSize) || 0.25,
           params,
         });
@@ -189,9 +207,9 @@ export default function SynthesizerPage() {
         setAuditResult(result.fidelity);
         setTstrResult(result.tstrBenchmark);
         setModeBadge('LIVE_BENCHMARK');
-        setNotice(`Exploratory ${result.tstrBenchmark.benchmarkMode} completed. Single holdout; no statistical significance or privacy guarantee. Job ID: ${result.job.jobId}`);
+        setNotice(`Exploratory ${result.tstrBenchmark.benchmarkMode} (${result.tstrBenchmark.taskType}, ${result.tstrBenchmark.runs} split${result.tstrBenchmark.runs > 1 ? 's' : ''}) completed. Job ID: ${result.job.jobId}`);
       } else {
-        if (algorithm === 'smote' && !targetCol) {
+        if (algorithm === 'smote' && (!targetCol || taskType !== 'classification')) {
           throw new Error('SMOTE-NC requires a classification target column to identify the minority class.');
         }
         const synthResponse = await runSynthesisJob({
@@ -200,7 +218,7 @@ export default function SynthesizerPage() {
           rowCount: sampleCount,
           seed: Number(seed) || 42,
           params,
-          ...(targetCol ? { targetCol, taskType: 'classification' } : {}),
+          ...(targetCol ? { targetCol, taskType } : {}),
         });
         const synthJob = synthResponse?.data;
         if (!synthJob?.jobId) {
@@ -235,6 +253,24 @@ export default function SynthesizerPage() {
     } catch (err) {
       setNotice(err.message || 'Failed to delete synthesis job.');
     }
+  };
+
+  const handleDeleteReport = async (id) => {
+    try {
+      await deleteEvaluationReport(id);
+      setReports((prev) => prev.filter((r) => r._id !== id));
+      setCompareIds((prev) => prev.filter((cid) => cid !== id));
+    } catch (err) {
+      setNotice(err.message || 'Failed to delete evaluation report.');
+    }
+  };
+
+  const toggleCompareReport = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((cid) => cid !== id);
+      if (prev.length >= 2) return [prev[1], id];
+      return [...prev, id];
+    });
   };
 
   const fullSynthRows = Array.isArray(jobResult?.syntheticData)
@@ -399,7 +435,7 @@ export default function SynthesizerPage() {
             <label className="synth-label" htmlFor="target-column">
               <span>
                 {runMode === 'benchmark'
-                  ? 'Classification target (required for benchmark)'
+                  ? `${taskType === 'regression' ? 'Regression' : 'Classification'} target (required for benchmark)`
                   : 'Target column (optional unless SMOTE)'}
               </span>
             </label>
@@ -407,7 +443,16 @@ export default function SynthesizerPage() {
               id="target-column"
               className="synth-select"
               value={targetCol}
-              onChange={(e) => setTargetCol(e.target.value)}
+              onChange={(e) => {
+                const nextTarget = e.target.value;
+                setTargetCol(nextTarget);
+                const colMeta = selectedDatasetObj?.columns?.find((c) => c.name === nextTarget);
+                if (colMeta?.dataType === 'numeric' && (colMeta.uniqueCount ?? 0) > 12) {
+                  setTaskType('regression');
+                } else if (nextTarget) {
+                  setTaskType('classification');
+                }
+              }}
               disabled={demoMode}
             >
               <option value="">{runMode === 'benchmark' ? 'Select target column' : 'None (unconditional synthesis)'}</option>
@@ -418,6 +463,31 @@ export default function SynthesizerPage() {
               ))}
             </select>
           </div>
+
+          {targetCol && !demoMode && (
+            <div className="synth-field">
+              <span className="synth-label">Target Task Type</span>
+              <div className="synth-mode-toggle" role="group" aria-label="Task type">
+                <button
+                  type="button"
+                  className={`synth-mode-btn ${taskType === 'classification' ? 'active' : ''}`}
+                  onClick={() => setTaskType('classification')}
+                >
+                  Classification
+                </button>
+                <button
+                  type="button"
+                  className={`synth-mode-btn ${taskType === 'regression' ? 'active' : ''}`}
+                  onClick={() => {
+                    setTaskType('regression');
+                    if (algorithm === 'smote') setAlgorithm('copula');
+                  }}
+                >
+                  Regression
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="synth-field">
             <label className="synth-label" htmlFor="synth-sample-count">
@@ -471,6 +541,26 @@ export default function SynthesizerPage() {
               </div>
             )}
           </div>
+
+          {runMode === 'benchmark' && (
+            <div className="synth-field">
+              <label className="synth-label" htmlFor="synth-runs">
+                <span>Multi-Seed Holdout Repeats</span>
+                <span className="synth-label-val">{runs} split{runs > 1 ? 's' : ''}</span>
+              </label>
+              <select
+                id="synth-runs"
+                className="synth-select"
+                value={runs}
+                onChange={(e) => setRuns(Number(e.target.value))}
+                disabled={demoMode}
+              >
+                <option value={1}>1 split (seed {seed})</option>
+                <option value={3}>3 splits (seeds {seed}–{seed + 2}, mean ± std)</option>
+                <option value={5}>5 splits (seeds {seed}–{seed + 4}, mean ± std)</option>
+              </select>
+            </div>
+          )}
 
           {algorithm === 'kde' && (
             <div className="synth-field">
@@ -604,12 +694,66 @@ export default function SynthesizerPage() {
                     <div className="kpi-sub">{zeroMemRate} (diagnostic only)</div>
                   </div>
                 </div>
+
+                {Array.isArray(auditResult?.columnMetrics) && auditResult.columnMetrics.length > 0 && (
+                  <div className="col-fidelity-block">
+                    <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
+                      Per-Column Statistical Fidelity ({auditResult.columnMetrics.length} columns)
+                    </div>
+                    <div className="synth-table-wrap">
+                      <table className="synth-table">
+                        <thead>
+                          <tr>
+                            <th>Column</th>
+                            <th>Type</th>
+                            <th>KS Stat</th>
+                            <th>KS p-Val</th>
+                            <th>Check</th>
+                            <th>Wasserstein-1</th>
+                            <th>Cat TVD</th>
+                            <th>Missing Drift</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {auditResult.columnMetrics.map((col, colIdx) => {
+                            const colName = col.column || col.name || `col_${colIdx}`;
+                            const wassersteinMetric = col.wasserstein ?? col.wasserstein1;
+                            const realMissPct = col.missingReal != null ? (Number(col.missingReal) * 100).toFixed(1) : '0.0';
+                            const synthMissPct = col.missingSynthetic != null ? (Number(col.missingSynthetic) * 100).toFixed(1) : '0.0';
+                            return (
+                              <tr key={colName}>
+                                <td><strong>{colName}</strong></td>
+                                <td>{col.dataType}</td>
+                                <td>{col.ksStat != null ? Number(col.ksStat).toFixed(4) : '—'}</td>
+                                <td>{col.ksPVal != null ? Number(col.ksPVal).toFixed(4) : '—'}</td>
+                                <td>
+                                  {col.passed === true ? (
+                                    <span className="pill-pass">PASS</span>
+                                  ) : col.passed === false ? (
+                                    <span className="pill-warn">DRIFT</span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                                <td>{wassersteinMetric != null ? Number(wassersteinMetric).toFixed(4) : '—'}</td>
+                                <td>{col.totalVariation != null ? Number(col.totalVariation).toFixed(4) : '—'}</td>
+                                <td>{`${realMissPct}% → ${synthMissPct}%`}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </section>
 
               {tstrResult && (
                 <section className="synth-panel">
                   <div className="synth-panel-title">
-                    <span>3. Exploratory downstream benchmark (KNN)</span>
+                    <span>
+                      3. Exploratory downstream benchmark (KNN · {tstrResult.taskType === 'regression' ? 'Regression' : 'Classification'})
+                    </span>
                     <ShieldCheck size={16} color="#10b981" />
                   </div>
 
@@ -623,7 +767,10 @@ export default function SynthesizerPage() {
                             : 'Exploratory holdout result (TSTR)'}
                         </div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                          Retention: {retentionStr} · F1 Lift: {liftStr} · Test rows: {tstrResult.testSampleCount ?? '—'}
+                          {tstrResult.taskType === 'regression'
+                            ? `R² Lift: ${tstrResult.r2Lift != null ? tstrResult.r2Lift.toFixed(4) : '—'} · RMSE Delta: ${tstrResult.rmseDelta != null ? tstrResult.rmseDelta.toFixed(4) : '—'} · Test rows: ${tstrResult.testSampleCount ?? '—'}`
+                            : `Retention: ${retentionStr} · F1 Lift: ${liftStr} · Test rows: ${tstrResult.testSampleCount ?? '—'}`}
+                          {tstrResult.runs > 1 ? ` · ${tstrResult.runs} splits (mean ± std)` : ''}
                         </div>
                       </div>
                     </div>
@@ -632,91 +779,159 @@ export default function SynthesizerPage() {
                     </span>
                   </div>
 
-                  <div className="tstr-compare-grid">
-                    <div className="tstr-card">
-                      <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
-                        Baseline (Real-Trained)
+                  {tstrResult.taskType === 'regression' ? (
+                    <div className="tstr-compare-grid">
+                      <div className="tstr-card">
+                        <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
+                          Baseline (Real-Trained KNN)
+                        </div>
+                        <div className="tstr-row">
+                          <span>R² Score</span>
+                          <span className="mono">
+                            {tstrResult.baselineR2 != null ? tstrResult.baselineR2.toFixed(4) : '—'}
+                            {tstrResult.runs > 1 && tstrResult.summaryStats?.baselineStd != null
+                              ? ` ± ${tstrResult.summaryStats.baselineStd.toFixed(4)}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="tstr-row">
+                          <span>RMSE</span>
+                          <span className="mono">
+                            {tstrResult.baselineRmse != null ? tstrResult.baselineRmse.toFixed(4) : '—'}
+                          </span>
+                        </div>
+                        <div className="tstr-row">
+                          <span>MAE</span>
+                          <span className="mono">
+                            {tstrResult.baselineMae != null ? tstrResult.baselineMae.toFixed(4) : '—'}
+                          </span>
+                        </div>
                       </div>
-                      <div className="tstr-row">
-                        <span>Macro F1</span>
-                        <span className="mono">{baseF1}</span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Accuracy</span>
-                        <span className="mono">{baseAcc}</span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Precision</span>
-                        <span className="mono">{tstrResult?.baseline?.precision != null ? tstrResult.baseline.precision.toFixed(4) : '—'}</span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Recall</span>
-                        <span className="mono">{tstrResult?.baseline?.recall != null ? tstrResult.baseline.recall.toFixed(4) : '—'}</span>
+
+                      <div className="tstr-card" style={{ borderColor: 'rgba(16, 185, 129, 0.35)' }}>
+                        <div className="kpi-label" style={{ marginBottom: '0.5rem', color: 'var(--accent-emerald)' }}>
+                          TSTR (Synthetic-Trained KNN)
+                        </div>
+                        <div className="tstr-row">
+                          <span>R² Score</span>
+                          <span className="mono" style={{ color: 'var(--accent-emerald)' }}>
+                            {tstrResult.syntheticR2 != null ? tstrResult.syntheticR2.toFixed(4) : '—'}
+                            {tstrResult.runs > 1 && tstrResult.summaryStats?.syntheticStd != null
+                              ? ` ± ${tstrResult.summaryStats.syntheticStd.toFixed(4)}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="tstr-row">
+                          <span>RMSE</span>
+                          <span className="mono">
+                            {tstrResult.syntheticRmse != null ? tstrResult.syntheticRmse.toFixed(4) : '—'}
+                          </span>
+                        </div>
+                        <div className="tstr-row">
+                          <span>MAE</span>
+                          <span className="mono">
+                            {tstrResult.syntheticMae != null ? tstrResult.syntheticMae.toFixed(4) : '—'}
+                          </span>
+                        </div>
                       </div>
                     </div>
+                  ) : (
+                    <>
+                      <div className="tstr-compare-grid">
+                        <div className="tstr-card">
+                          <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
+                            Baseline (Real-Trained)
+                          </div>
+                          <div className="tstr-row">
+                            <span>Macro F1</span>
+                            <span className="mono">
+                              {baseF1}
+                              {tstrResult.runs > 1 && tstrResult.summaryStats?.baselineStd != null
+                                ? ` ± ${tstrResult.summaryStats.baselineStd.toFixed(4)}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Accuracy</span>
+                            <span className="mono">{baseAcc}</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Precision</span>
+                            <span className="mono">{tstrResult?.baseline?.precision != null ? tstrResult.baseline.precision.toFixed(4) : '—'}</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Recall</span>
+                            <span className="mono">{tstrResult?.baseline?.recall != null ? tstrResult.baseline.recall.toFixed(4) : '—'}</span>
+                          </div>
+                        </div>
 
-                    <div className="tstr-card" style={{ borderColor: 'rgba(16, 185, 129, 0.35)' }}>
-                      <div
-                        className="kpi-label"
-                        style={{ marginBottom: '0.5rem', color: 'var(--accent-emerald)' }}
-                      >
-                        {tstrResult?.benchmarkMode === 'AUGMENTED_TRTR' ? 'Augmented training' : 'TSTR (Synthetic-Trained)'}
+                        <div className="tstr-card" style={{ borderColor: 'rgba(16, 185, 129, 0.35)' }}>
+                          <div
+                            className="kpi-label"
+                            style={{ marginBottom: '0.5rem', color: 'var(--accent-emerald)' }}
+                          >
+                            {tstrResult?.benchmarkMode === 'AUGMENTED_TRTR' ? 'Augmented training' : 'TSTR (Synthetic-Trained)'}
+                          </div>
+                          <div className="tstr-row">
+                            <span>Macro F1</span>
+                            <span className="mono" style={{ color: 'var(--accent-emerald)' }}>
+                              {synthF1}
+                              {tstrResult.runs > 1 && tstrResult.summaryStats?.syntheticStd != null
+                                ? ` ± ${tstrResult.summaryStats.syntheticStd.toFixed(4)}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Accuracy</span>
+                            <span className="mono">{synthAcc}</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Precision</span>
+                            <span className="mono">
+                              {tstrResult?.synthetic?.precision != null ? tstrResult.synthetic.precision.toFixed(4) : '—'}
+                            </span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Recall</span>
+                            <span className="mono">
+                              {tstrResult?.synthetic?.recall != null ? tstrResult.synthetic.recall.toFixed(4) : '—'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="tstr-row">
-                        <span>Macro F1</span>
-                        <span className="mono" style={{ color: 'var(--accent-emerald)' }}>
-                          {synthF1}
-                        </span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Accuracy</span>
-                        <span className="mono">{synthAcc}</span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Precision</span>
-                        <span className="mono">
-                          {tstrResult?.synthetic?.precision != null ? tstrResult.synthetic.precision.toFixed(4) : '—'}
-                        </span>
-                      </div>
-                      <div className="tstr-row">
-                        <span>Recall</span>
-                        <span className="mono">
-                          {tstrResult?.synthetic?.recall != null ? tstrResult.synthetic.recall.toFixed(4) : '—'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
 
-                  {Array.isArray(tstrResult?.confusionMatrix) && Array.isArray(tstrResult?.classes) && (
-                    <div className="confusion-block">
-                      <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
-                        Holdout Confusion Matrix (Rows = Actual, Cols = Predicted)
-                      </div>
-                      <div className="synth-table-wrap">
-                        <table className="synth-table">
-                          <thead>
-                            <tr>
-                              <th>Actual \ Pred</th>
-                              {tstrResult.classes.map((cls) => (
-                                <th key={String(cls)}>{String(cls)}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {tstrResult.confusionMatrix.map((row, rIdx) => (
-                              <tr key={rIdx}>
-                                <td><strong>{String(tstrResult.classes[rIdx])}</strong></td>
-                                {row.map((count, cIdx) => (
-                                  <td key={cIdx} className={rIdx === cIdx ? 'cm-diag' : ''}>
-                                    {count}
-                                  </td>
+                      {Array.isArray(tstrResult?.confusionMatrix) && Array.isArray(tstrResult?.classes) && tstrResult.classes.length > 0 && (
+                        <div className="confusion-block">
+                          <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
+                            Holdout Confusion Matrix {tstrResult.runs > 1 ? `(Split 1 · Seed ${tstrResult.provenance?.seed})` : ''} (Rows = Actual, Cols = Predicted)
+                          </div>
+                          <div className="synth-table-wrap">
+                            <table className="synth-table">
+                              <thead>
+                                <tr>
+                                  <th>Actual \ Pred</th>
+                                  {tstrResult.classes.map((cls) => (
+                                    <th key={String(cls)}>{String(cls)}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {tstrResult.confusionMatrix.map((row, rIdx) => (
+                                  <tr key={rIdx}>
+                                    <td><strong>{String(tstrResult.classes[rIdx])}</strong></td>
+                                    {row.map((count, cIdx) => (
+                                      <td key={cIdx} className={rIdx === cIdx ? 'cm-diag' : ''}>
+                                        {count}
+                                      </td>
+                                    ))}
+                                  </tr>
                                 ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </section>
               )}
@@ -777,6 +992,114 @@ export default function SynthesizerPage() {
                 </section>
               )}
             </>
+          )}
+
+          {isAuthenticated && reports.length > 0 && (
+            <section className="synth-panel">
+              <div className="synth-panel-title">
+                <span>Saved Evaluation Reports ({reports.length})</span>
+                <span className="algo-tag">SELECT 2 TO COMPARE</span>
+              </div>
+
+              {compareIds.length === 2 && (() => {
+                const compared = compareIds.map((cid) => reports.find((r) => r._id === cid)).filter(Boolean);
+                if (compared.length !== 2) return null;
+                return (
+                  <div className="report-compare-grid">
+                    {compared.map((rep, idx) => {
+                      const bench = rep.tstrBenchmark || {};
+                      const fid = rep.fidelity || {};
+                      const isReg = bench.taskType === 'regression';
+                      const metricLabel = isReg ? 'R² (Base / Synth)' : 'Macro F1 (Base / Synth)';
+                      const baseVal = isReg ? bench.baselineR2 : bench.baselineF1;
+                      const synVal = isReg ? bench.syntheticR2 : bench.syntheticF1;
+                      return (
+                        <div key={rep._id} className="report-compare-card">
+                          <div className="kpi-label">
+                            Compare #{idx + 1} · {bench.provenance?.algorithm || rep.provenance?.algorithm || 'copula'}
+                          </div>
+                          <div className="tstr-row">
+                            <span>Target / Task</span>
+                            <span className="mono">{rep.targetColumn} ({bench.taskType || 'classification'})</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>{metricLabel}</span>
+                            <span className="mono">
+                              {baseVal != null ? Number(baseVal).toFixed(4) : '—'} / {synVal != null ? Number(synVal).toFixed(4) : '—'}
+                            </span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Wasserstein-1</span>
+                            <span className="mono">{fid.wassersteinMean != null ? Number(fid.wassersteinMean).toFixed(4) : '—'}</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Closest-Record Dist</span>
+                            <span className="mono">{fid.dcrPrivacyScore != null ? Number(fid.dcrPrivacyScore).toFixed(4) : '—'}</span>
+                          </div>
+                          <div className="tstr-row">
+                            <span>Holdout Splits</span>
+                            <span className="mono">{rep.runs || bench.runs || 1} ({rep.scientificValidity})</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              <div className="synth-table-wrap">
+                <table className="synth-table">
+                  <thead>
+                    <tr>
+                      <th>Target</th>
+                      <th>Task</th>
+                      <th>Algorithm</th>
+                      <th>Splits</th>
+                      <th>Synth Metric</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.map((rep) => {
+                      const bench = rep.tstrBenchmark || {};
+                      const isReg = bench.taskType === 'regression';
+                      const synVal = isReg ? bench.syntheticR2 : bench.syntheticF1;
+                      const isSelected = compareIds.includes(rep._id);
+                      return (
+                        <tr key={rep._id}>
+                          <td>{rep.targetColumn}</td>
+                          <td>{bench.taskType || 'classification'}</td>
+                          <td>{rep.provenance?.algorithm || bench.provenance?.algorithm || '—'}</td>
+                          <td>{rep.runs || bench.runs || 1}</td>
+                          <td>
+                            {synVal != null
+                              ? `${isReg ? 'R²' : 'F1'} ${Number(synVal).toFixed(4)}`
+                              : '—'}
+                          </td>
+                          <td style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className={`compare-toggle-btn ${isSelected ? 'selected' : ''}`}
+                              onClick={() => toggleCompareReport(rep._id)}
+                            >
+                              {isSelected ? 'Compared' : 'Compare'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReport(rep._id)}
+                              aria-label={`Delete report ${rep.targetColumn}`}
+                              style={{ color: '#f43f5e', background: 'none', border: 'none', padding: 0 }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
 
           {isAuthenticated && recentJobs.length > 0 && (

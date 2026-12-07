@@ -49,6 +49,10 @@ export default function ColumnProfilerTable({
   columns = [],
   datasetName = '',
   rowCount = null,
+  headers = [],
+  targetColumn = '',
+  onTargetChange = null,
+  isUpdatingTarget = false,
 }) {
   if (!columns || columns.length === 0) {
     return (
@@ -77,9 +81,30 @@ export default function ColumnProfilerTable({
           )}
         </div>
 
-        <div className="dataset-stat-pill cyan">
-          <BarChart3 size={13} />
-          <span>{columns.length} Profiles Generated</span>
+        <div className="profiler-header-controls">
+          {onTargetChange && headers.length > 0 && (
+            <label className="profiler-target-control">
+              <span className="profiler-target-label">Target:</span>
+              <select
+                className="profiler-target-select"
+                value={targetColumn || ''}
+                onChange={(e) => onTargetChange(e.target.value || null)}
+                disabled={isUpdatingTarget}
+                aria-label="Target column"
+              >
+                <option value="">None</option>
+                {headers.map((header) => (
+                  <option key={header} value={header}>
+                    {header}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="dataset-stat-pill cyan">
+            <BarChart3 size={13} />
+            <span>{columns.length} Profiles Generated</span>
+          </div>
         </div>
       </div>
 
@@ -93,7 +118,7 @@ export default function ColumnProfilerTable({
               <th>Unique Values</th>
               <th>Min</th>
               <th>Max</th>
-              <th>Mean ± Std</th>
+              <th>Distribution / Balance</th>
               <th>IQR Bounds [Q1, Q3]</th>
             </tr>
           </thead>
@@ -107,9 +132,14 @@ export default function ColumnProfilerTable({
               return (
                 <tr key={col.name}>
                   <td>
-                    <span className="mono" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {col.name}
-                    </span>
+                    <div className="profiler-name-cell">
+                      <span className="mono" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {col.name}
+                      </span>
+                      {targetColumn === col.name && (
+                        <span className="dataset-card-target-badge">TARGET</span>
+                      )}
+                    </div>
                   </td>
 
                   <td>
@@ -153,11 +183,36 @@ export default function ColumnProfilerTable({
                   </td>
 
                   <td>
-                    <span className="mono">
-                      {col.dataType === 'numeric' && col.mean !== null
-                        ? `${formatStat(col.mean)} ± ${formatStat(col.std)}`
-                        : '—'}
-                    </span>
+                    {col.dataType === 'numeric' && col.mean !== null ? (
+                      <span className="mono">
+                        {`${formatStat(col.mean)} ± ${formatStat(col.std)}`}
+                      </span>
+                    ) : Array.isArray(col.classBalance) && col.classBalance.length > 0 ? (
+                      <div
+                        className="class-balance-list"
+                        title={col.classBalance.map((item) => `${item.value}: ${item.count} (${item.pct}%)`).join(', ')}
+                      >
+                        {col.classBalance.slice(0, 3).map((item) => (
+                          <div key={String(item.value)} className="class-balance-row">
+                            <span className="class-balance-name">{String(item.value)}</span>
+                            <div className="class-balance-track">
+                              <div
+                                className="class-balance-fill"
+                                style={{ width: `${Math.min(100, Number(item.pct) || 0)}%` }}
+                              />
+                            </div>
+                            <span className="class-balance-pct">{Number(item.pct).toFixed(0)}%</span>
+                          </div>
+                        ))}
+                        {col.classBalance.length > 3 && (
+                          <span className="class-balance-more">
+                            +{col.classBalance.length - 3} more
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="mono" style={{ color: 'var(--text-muted)' }}>—</span>
+                    )}
                   </td>
 
                   <td>

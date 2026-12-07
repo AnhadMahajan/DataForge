@@ -201,8 +201,13 @@ test('benchmark rejects invalid splits, existing synthetic rows and unsupported 
   }), /knn/);
   await assert.rejects(executeTstrBenchmark({
     ...options,
+    targetCol: 'color',
     taskType: 'regression'
-  }), /classification/);
+  }), /numeric/);
+  await assert.rejects(executeTstrBenchmark({
+    ...options,
+    taskType: 'clustering'
+  }), /classification or regression/);
 });
 test('SMOTE benchmark trains on augmented real rows and reports that distinction', async () => {
   const result = await executeTstrBenchmark({
@@ -216,4 +221,44 @@ test('SMOTE benchmark trains on augmented real rows and reports that distinction
 
 test('output byte budget rejects amplification of long categorical cells', async () => {
   await assert.rejects(executeSynthesis({ headers: ['x'], data: [['a'.repeat(1000)]], rowCount: 10000 }), /MAX_OUTPUT_BYTES/);
+});
+
+test('regression benchmark computes R2, RMSE, and MAE while rejecting SMOTE on continuous targets', async () => {
+  const regData = Array.from({ length: 80 }, (_, i) => [i, i * 2 + (i % 3) * 0.5]);
+  const res = await executeTstrBenchmark({
+    headers: ['x', 'y'],
+    realData: regData,
+    targetCol: 'y',
+    taskType: 'regression',
+    algorithm: 'copula',
+    rowCount: 80,
+    seed: 7,
+  });
+  assert.equal(res.taskType, 'regression');
+  assert.ok(Number.isFinite(res.baselineR2) && res.baselineR2 > 0.9);
+  assert.ok(Number.isFinite(res.syntheticR2) && res.syntheticR2 > 0.85);
+  assert.ok(Number.isFinite(res.syntheticRmse) && Number.isFinite(res.syntheticMae));
+  assert.equal(res.summaryStats.metric, 'r2');
+
+  await assert.rejects(executeSynthesis({
+    headers: ['x', 'y'],
+    data: regData,
+    algorithm: 'smote',
+    targetCol: 'y',
+    taskType: 'regression',
+  }), /classification/);
+});
+
+test('multi-seed benchmark runs multiple holdout splits and reports mean ± std summaryStats', async () => {
+  const res = await executeTstrBenchmark({
+    ...options,
+    runs: 3,
+    seed: 42,
+  });
+  assert.equal(res.runs, 3);
+  assert.equal(res.summaryStats.runsExecuted, 3);
+  assert.deepEqual(res.summaryStats.seeds, [42, 43, 44]);
+  assert.equal(res.summaryStats.perRun.length, 3);
+  assert.ok(Number.isFinite(res.summaryStats.baselineMean) && res.summaryStats.baselineStd >= 0);
+  assert.ok(Number.isFinite(res.summaryStats.syntheticMean) && res.summaryStats.syntheticStd >= 0);
 });
