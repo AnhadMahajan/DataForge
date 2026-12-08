@@ -11,9 +11,9 @@ import jwt from 'jsonwebtoken';
  * @param {string|Object} id - User ObjectId or identifier
  * @returns {string} Signed JWT Token
  */
-export const generateToken = (id) => {
+export const generateToken = (id, version = 0) => {
   return jwt.sign(
-    { id },
+    { id, version },
     jwtSecret(),
     {
       expiresIn: process.env.JWT_EXPIRES_IN || '7d',

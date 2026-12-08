@@ -95,10 +95,19 @@ export async function auditDatasetFidelity({
       const a = frequencies(realData),
         b = frequencies(syntheticData);
       const totalVariation = [...new Set([...a.keys(), ...b.keys()])].reduce((s, k) => s + Math.abs((a.get(k) ?? 0) - (b.get(k) ?? 0)), 0) / 2;
+      const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x,y) =>
+        ((a.get(y) ?? 0) + (b.get(y) ?? 0)) - ((a.get(x) ?? 0) + (b.get(x) ?? 0)));
+      const distribution = keys.slice(0,8).map(k => ({
+        label:String(JSON.parse(k) ?? '(missing)').slice(0,80), source:a.get(k) ?? 0, generated:b.get(k) ?? 0
+      }));
+      if (keys.length > 8) distribution.push({ label:'Remaining categories',
+        source:keys.slice(8).reduce((sum,k)=>sum+(a.get(k)??0),0),
+        generated:keys.slice(8).reduce((sum,k)=>sum+(b.get(k)??0),0) });
       return {
         column: col.name,
         dataType: col.dataType,
         totalVariation,
+        distribution,
         missingReal,
         missingSynthetic
       };
@@ -106,10 +115,27 @@ export async function auditDatasetFidelity({
     const a = realData.map(r => parseNumeric(r[i])).filter(v => v !== null);
     const b = syntheticData.map(r => parseNumeric(r[i])).filter(v => v !== null);
     const ks = computeTwoSampleKS(a, b);
+    const lo=Math.min(a.reduce((m,x)=>Math.min(m,x),Infinity),b.reduce((m,x)=>Math.min(m,x),Infinity));
+    const hi=Math.max(a.reduce((m,x)=>Math.max(m,x),-Infinity),b.reduce((m,x)=>Math.max(m,x),-Infinity));
+    const bins = lo === Infinity ? 0 : lo===hi ? 1 : 8;
+    const distribution=Array.from({length:bins},(_,j)=>({
+      label:lo===hi ? String(lo) : [lo+(hi-lo)*j/bins,lo+(hi-lo)*(j+1)/bins].map(x=>Number(x.toPrecision(4))).join(' – '),
+      source:0, generated:0
+    }));
+    function bucket(values,key,total) {
+      for (const x of values) {
+        const j=bins===1 ? 0 : Math.min(bins-1,Math.floor((x-lo)/(hi-lo)*bins));
+        distribution[j][key]+=1/total;
+      }
+    }
+    bucket(a,'source',realData.length);
+    bucket(b,'generated',syntheticData.length);
+    if (missingReal || missingSynthetic) distribution.push({ label:'Missing',source:missingReal,generated:missingSynthetic });
     return {
       column: col.name,
       dataType: 'numeric',
       ksStat: ks.dStat,
+      distribution,
       ksPVal: ks.pVal,
       passed: ks.passed,
       wasserstein: computeWasserstein1D(a, b),

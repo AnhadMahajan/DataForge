@@ -11,7 +11,7 @@ export async function getExportFormats() {
  * Fetch owner-scoped synthesis jobs available to export.
  */
 export async function listExportableJobs(limit = 50) {
-  return apiRequest(`/synthesis/jobs?page=1&limit=${limit}`);
+  return apiRequest(`/synthesis/jobs?view=summary&page=1&limit=${limit}`);
 }
 
 /**

@@ -43,7 +43,7 @@ export function OpeningSection({ still, onToggleMotion }) {
       <div className="film-copy">
         <h1 id="film-title">Synthetic<br/>data studio<span>.</span></h1>
         <p>Start with a table. Generate fresh rows, then measure how much predictive signal survives on a real holdout.</p>
-        <Link className="film-launch" to="/synthesizer">Open the lab <ArrowUpRight size={19}/></Link>
+        <Link className="film-launch" to="/synthesizer">Open Synthesizer <ArrowUpRight size={19}/></Link>
       </div>
       <div className="film-credit"><span>Distribution study</span><small><i/> Source <i/> Generated</small></div>
       <div className="film-controls">
@@ -60,7 +60,7 @@ export function ClosingSection() {
       <p className="signature-kicker"><i aria-hidden="true"/> Your first experiment</p>
       <h2 id="closing-heading">What will your<br/><em>rows remember?</em></h2>
       <p>Start with a table and one column you want to predict. Give the original rows and the synthetic rows the same task.</p>
-      <Link className="signature-launch" to="/datasets">Choose a dataset <ArrowRight size={18}/></Link>
+      <Link className="signature-launch" to="/synthesizer">Open Synthesizer <ArrowRight size={18}/></Link>
     </div>
     <aside className="bench-note" aria-label="Example benchmark design">
       <div className="bench-note-heading"><span>Bench notes</span><span>Example</span></div>
@@ -78,7 +78,7 @@ export function LandingFooter() {
   return <footer className="landing-footer">
     <div className="footer-directory">
       <div className="footer-identity"><strong>DataForge</strong><p>A workbench for synthetic tabular data.</p></div>
-      <nav aria-label="Footer workspace"><h2>Workspace</h2><Link to="/datasets">Dataset library</Link><Link to="/synthesizer">Synthesis lab</Link><Link to="/exports">Export desk</Link></nav>
+      <nav aria-label="Footer workspace"><h2>Workspace</h2><Link to="/synthesizer">Synthesizer</Link><Link to="/datasets">Dataset library</Link><Link to="/runs">Run history</Link><Link to="/reports">Benchmark reports</Link><Link to="/exports">Export desk</Link></nav>
       <nav aria-label="Footer studio tour"><h2>Studio tour</h2><a href="#holdout-engine">Holdout engine</a><a href="#evidence-room">Measurement room</a><a href="#instruments">Instrument drawer</a></nav>
     </div>
     <div className="footer-signoff"><span>© {new Date().getFullYear()} DataForge</span><a href="#site-header">Back to top <ArrowUp size={15}/></a></div>

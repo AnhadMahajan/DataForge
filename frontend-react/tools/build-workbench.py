@@ -174,5 +174,6 @@ def render_station(name, build):
     bpy.ops.render.render(write_still=True,scene=scene.name)
 
 
-for station,model in [('profile',profile),('generate',generate),('export',export)]:
-    render_station(station,model)
+if __name__ == '__main__':
+    for station,model in [('profile',profile),('generate',generate),('export',export)]:
+        render_station(station,model)

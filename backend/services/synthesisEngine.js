@@ -115,6 +115,7 @@ function generateGroup({
       sorted,
       values,
       sigma,
+      integral: observed.length > 0 && observed.every(Number.isSafeInteger),
       bandwidth: .9 * scale * Math.max(observed.length, 1) ** -.2 * (params.bandwidthMultiplier ?? 1)
     };
   });
@@ -184,6 +185,13 @@ function generateGroup({
         row[s.i] = s.values[anchor] + sampleStandardNormal(prng) * width;
       });
     }
+    if (params.keepRange || params.keepIntegers) {
+      for (const s of stats) {
+        if (row[s.i] === null || !s.sorted.length) continue;
+        if (params.keepIntegers && s.integral) row[s.i] = Math.round(row[s.i]);
+        if (params.keepRange) row[s.i] = Math.max(s.sorted[0],Math.min(s.sorted.at(-1),row[s.i]));
+      }
+    }
     result.push(row);
   }
   return result;
@@ -205,10 +213,18 @@ export async function executeSynthesis({
   if (taskType !== undefined && !['classification', 'regression'].includes(taskType)) throw inputError('Unsupported taskType');
   if (algorithm === 'smote' && (targetIdx === -1 || taskType !== 'classification')) throw inputError('SMOTE requires an explicit classification target');
   const groups = new Map();
+  const condition = headers.indexOf(params.conditionBy);
+  if (condition >= 0 && (condition === targetIdx || columns[condition].dataType !== 'categorical')) {
+    throw inputError('Conditioning requires a categorical feature separate from the target');
+  }
   for (const row of data) {
-    const key = targetIdx < 0 || taskType === 'regression' ? 'all' : JSON.stringify(row[targetIdx]);
+    const label = targetIdx < 0 || taskType === 'regression' ? null : row[targetIdx];
+    const key = condition >= 0 ? JSON.stringify([label,row[condition]]) : JSON.stringify(label);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
+  }
+  if (condition >= 0 && (groups.size > 100 || [...groups.values()].some(rows => rows.length < 2))) {
+    throw inputError('Choose a broader conditioning column. Each training group needs at least two rows, with at most 100 groups.');
   }
   const prng = createPrng(seed);
   const buckets = [...groups.values()];
@@ -216,14 +232,14 @@ export async function executeSynthesis({
   const smallest = Math.min(...buckets.map(g => g.length));
   const eligible = algorithm === 'smote' ? buckets.filter(g => g.length === smallest) : buckets;
   const counts = new Map(eligible.map(g => [g, 0]));
+  const total = eligible.reduce((sum, g) => sum + g.length, 0);
   for (let n = 0; n < rowCount; n++) {
-    const total = eligible.reduce((sum, g) => sum + g.length, 0);
     let choice = prng() * total;
     const group = eligible.find(g => (choice -= g.length) < 0) ?? eligible.at(-1);
     counts.set(group, counts.get(group) + 1);
   }
   const effectiveTargetIdx = taskType === 'regression' ? -1 : targetIdx;
-  const syntheticData = eligible.flatMap(rows => generateGroup({
+  const syntheticData = eligible.filter(rows => counts.get(rows)).flatMap(rows => generateGroup({
     rows,
     count: counts.get(rows),
     schema: columns,

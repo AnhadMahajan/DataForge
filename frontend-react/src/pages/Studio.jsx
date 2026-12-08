@@ -48,7 +48,7 @@ function HoldoutTour({still,setStill}){
     <div className="engine-visual" aria-label={c.name+' mechanism'}>{still||!engineNearby?poster:<WebGLErrorBoundary fallback={poster}><Suspense fallback={poster}><EngineScene progress={progress} compare={compare}/></Suspense></WebGLErrorBoundary>}</div>
     <article className="engine-caption" key={index}><small>PLATE 0{index+1} / {c.name.toUpperCase()}</small><h2>{c.title}</h2><p>{c.body}</p>
     {index===3&&!still&&<label>Inspection carriage<input type="range" min="0" max="1" step=".01" value={compare??Math.min(1,Math.max(0,(120*progress-80)/18))} onChange={e=>setCompare(Number(e.target.value))}/></label>}
-    {index===4?<Link className="engine-action" to="/synthesizer">Run your own benchmark <ArrowRight size={16}/></Link>:<button className="engine-next" onClick={()=>jump(index+1)}><ArrowDown size={15}/> {index===0?'Follow the dataset':'Continue to '+chapters[index+1].name.toLowerCase()}</button>}</article>
+    {index===4?<Link className="engine-action" to="/synthesizer?mode=benchmark">Run your own benchmark <ArrowRight size={16}/></Link>:<button className="engine-next" onClick={()=>jump(index+1)}><ArrowDown size={15}/> {index===0?'Follow the dataset':'Continue to '+chapters[index+1].name.toLowerCase()}</button>}</article>
     <div className="engine-travel" aria-hidden="true"><i style={{transform:`scaleX(${progress})`}}/></div>
     <nav className="engine-nav" aria-label="Engine chapters">{chapters.map((ch,i)=><button key={ch.name} aria-current={i===index?'step':undefined} onClick={()=>jump(i)}><span>0{i+1}</span>{ch.name}</button>)}</nav>
   </section></div>

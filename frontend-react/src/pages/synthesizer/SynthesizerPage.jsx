@@ -1,29 +1,27 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   CheckCircle2,
   FileDown,
-  FlaskConical,
   Loader2,
   Play,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { getAuthToken } from '../../api/client';
 import {
-  buildLocalDemoResult,
   deleteEvaluationReport,
   deleteSynthesisJob,
   fetchDatasetPreview,
-  fetchDatasetsForLab,
   fetchEvaluationReports,
   fetchSynthesisJobs,
-  runFidelityAudit,
   runSynthesisJob,
   runTstrBenchmark,
 } from './synthesizerService';
+import { apiRequest } from '../../api/client';
+import { listDatasets, importSampleDataset, uploadDataset } from '../datasets/datasetService';
+import DistributionReview from './DistributionReview';
 import './synthesizer.css';
 
 const Manifold3DViewer = lazy(() => import('./Manifold3DViewer'));
@@ -32,7 +30,7 @@ const ALGORITHMS = [
   {
     id: 'copula',
     name: 'Gaussian Copula',
-    tag: 'Cholesky',
+    tag: 'Rank-based',
     desc: 'Preserves non-linear marginal distributions and joint covariance structure via empirical rank CDFs.',
   },
   {
@@ -56,15 +54,19 @@ const ALGORITHMS = [
 ];
 
 export default function SynthesizerPage() {
-  const isAuthenticated = Boolean(getAuthToken());
+  const [query] = useSearchParams();
+  const requestedDataset = query.get('datasetId');
   const [datasets, setDatasets] = useState([]);
+  const [sourcePage, setSourcePage] = useState(1);
+  const [sourcePages, setSourcePages] = useState(1);
   const [datasetId, setDatasetId] = useState('');
   const [realRows, setRealRows] = useState([]);
   const [realHeaders, setRealHeaders] = useState([]);
-  const [runMode, setRunMode] = useState('benchmark'); // 'benchmark' | 'synthesize'
+  const [runMode, setRunMode] = useState(() => query.get('mode') === 'benchmark' ? 'benchmark' : 'synthesize'); // 'benchmark' | 'synthesize'
+  const [includeAudit, setIncludeAudit] = useState(true);
   const [taskType, setTaskType] = useState('classification'); // 'classification' | 'regression'
+  const [modelType, setModelType] = useState('knn');
   const [targetCol, setTargetCol] = useState('');
-  const [demoMode, setDemoMode] = useState(false);
   const [algorithm, setAlgorithm] = useState('copula');
   const [sampleCount, setSampleCount] = useState(200);
   const [seed, setSeed] = useState(42);
@@ -86,7 +88,6 @@ export default function SynthesizerPage() {
   const [compareIds, setCompareIds] = useState([]);
 
   const loadJobs = useCallback(async () => {
-    if (!getAuthToken()) return;
     try {
       const [jobs, evalReports] = await Promise.all([
         fetchSynthesisJobs(10),
@@ -94,41 +95,41 @@ export default function SynthesizerPage() {
       ]);
       setRecentJobs(Array.isArray(jobs) ? jobs : []);
       setReports(Array.isArray(evalReports) ? evalReports : []);
-    } catch {
-      // Ignore transient history errors
+    } catch (error) {
+      setNotice('Could not load saved history. ' + error.message);
     }
   }, []);
 
   useEffect(() => {
-    if (!getAuthToken()) return;
-    fetchDatasetsForLab()
-      .then((list) => {
-        if (Array.isArray(list) && list.length > 0) {
-          setDatasets(list);
-          const first = list[0];
-          const firstId = first._id || first.id || '';
-          setDatasetId(firstId);
-          const initTarget = first.targetColumn || '';
-          setTargetCol(initTarget);
-          const colMeta = first.columns?.find((c) => c.name === initTarget);
-          if (colMeta?.dataType === 'numeric' && (colMeta.uniqueCount ?? 0) > 12) {
-            setTaskType('regression');
-          } else {
-            setTaskType('classification');
-          }
+    let active = true;
+    setSourceBusy(true);
+    listDatasets(1, 25)
+      .then(async ({data: list, pages}) => {
+        let source = list.find(item => item._id === requestedDataset);
+        if (requestedDataset && !source) {
+          source = await fetchDatasetPreview(requestedDataset, 1);
+          list = [source, ...list];
         }
+        if (!active) return;
+        setDatasets(list);
+        setSourcePage(1);
+        setSourcePages(pages);
+        selectSource(source ?? list[0]);
       })
-      .catch((error) => setNotice(error.message));
+      .catch((error) => { if (active) setNotice(error.message); }).finally(()=>{if(active)setSourceBusy(false);});
     loadJobs();
-  }, [loadJobs]);
+    return () => { active = false; };
+  }, [loadJobs, requestedDataset]);
 
   useEffect(() => {
-    if (!datasetId || !getAuthToken()) {
+    if (!datasetId) {
       setRealRows([]);
       setRealHeaders([]);
       return;
     }
     let active = true;
+    setRealRows([]);
+    setRealHeaders([]);
     fetchDatasetPreview(datasetId, 100)
       .then((ds) => {
         if (active && ds) {
@@ -147,13 +148,62 @@ export default function SynthesizerPage() {
     };
   }, [datasetId]);
 
+  const [conditionBy,setConditionBy]=useState('');
+  const [keepRange,setKeepRange]=useState(true);
+  const [keepIntegers,setKeepIntegers]=useState(true);
+  const [draft,setDraft]=useState(null);
+  const [working,setWorking]=useState('');
+  const [runName,setRunName]=useState('');
+  const [sourceBusy,setSourceBusy]=useState(true);
+  function selectSource(ds) {
+    setDatasetId(ds?._id || '');
+    const target=ds?.targetColumn || '';
+    setTargetCol(target);
+    const meta=ds?.columns?.find(c=>c.name===target);
+    setTaskType(meta?.dataType==='numeric' && meta.uniqueCount>12 ? 'regression':'classification');
+    setConditionBy(''); setDraft(null); setJobResult(null); setAuditResult(null); setTstrResult(null); setModeBadge(null);
+
+  }
+  async function moreSources() {
+    setWorking('sources');
+    try {
+      const {data, pages} = await listDatasets(sourcePage + 1, 25);
+      setDatasets(previous => [...previous, ...data.filter(d => !previous.some(p => p._id === d._id))]);
+      setSourcePage(sourcePage + 1);
+      setSourcePages(pages);
+    } catch (error) { setNotice(error.message); }
+    finally { setWorking(''); }
+  }
+  async function uploadSource(e) {
+    const file=e?.target.files[0];
+    if (e) {
+      e.target.value='';
+      if (!file) return;
+    }
+    setWorking('upload'); setNotice('');
+    try {
+      const {data}=(file ? await uploadDataset({file}) : await importSampleDataset());
+      setDatasets(previous=>[data,...previous.filter(d=>d._id!==data._id)]);
+      selectSource(data);
+      setNotice('Source ready: '+data.name);
+    } catch(error) { setNotice(error.message); } finally { setWorking(''); }
+  }
   const buildAlgorithmParams = () => {
-    if (algorithm === 'copula') return { correlationPreservation };
-    if (algorithm === 'kde') return { bandwidthMultiplier };
-    if (algorithm === 'smote') return { kNeighbors };
-    if (algorithm === 'gaussian_jitter') return { jitterStd };
-    return {};
+    if (algorithm === 'copula') return { correlationPreservation, ...(conditionBy && conditionBy!==targetCol ? {conditionBy}: {}) };
+    const rules={keepRange,keepIntegers};
+    if (algorithm === 'kde') return { ...rules, bandwidthMultiplier };
+    if (algorithm === 'smote') return { ...rules, kNeighbors };
+    return { ...rules, jitterStd };
   };
+  const previewConfig=JSON.stringify({datasetId,algorithm,params:buildAlgorithmParams(),seed:Number(seed),
+    ...(targetCol?{targetCol,taskType}:{})});
+  async function previewBatch() {
+    setWorking('preview'); setNotice('');
+    try {
+      const {data}=await apiRequest('/synthesis/preview',{method:'POST',body:previewConfig});
+      setDraft({config:previewConfig,...data});
+    } catch(error) {setDraft(null);setNotice(error.message);} finally {setWorking('');}
+  }
 
   const handleRunFullPipeline = async () => {
     setRunning(true);
@@ -164,37 +214,25 @@ export default function SynthesizerPage() {
     setModeBadge(null);
 
     try {
-      if (demoMode) {
-        const demo = buildLocalDemoResult(algorithm, sampleCount);
-        setJobResult(demo.job);
-        setAuditResult(demo.audit);
-        setTstrResult(demo.tstr);
-        setModeBadge('ILLUSTRATIVE_DEMO');
-        setNotice('Illustrative fixture values only. No synthesis, audit, or model evaluation was performed.');
-        return;
-      }
-
-      if (!getAuthToken()) {
-        throw new Error('Sign in to run live synthesis/benchmarks, or check illustrative demo mode.');
-      }
       if (!datasetId) {
-        throw new Error('Select a source dataset first (upload or import a sample on the Datasets page).');
+        throw new Error('Choose or upload a source table.');
       }
 
       const params = buildAlgorithmParams();
 
       if (runMode === 'benchmark') {
         if (!targetCol) {
-          throw new Error('Select a target column, or switch to "Synthesize + Audit Only".');
+          throw new Error('Select a target column, or switch to "Generate rows".');
         }
         const response = await runTstrBenchmark({
           datasetId,
           targetCol,
           taskType,
-          modelType: 'knn',
+          modelType,
+          ...(runName.trim()?{title:runName.trim()}:{}),
           algorithm,
           rowCount: sampleCount,
-          seed: Number(seed) || 42,
+          seed: seed === '' ? 42 : Number(seed),
           runs: Number(runs) || 1,
           testSize: Number(testSize) || 0.25,
           params,
@@ -203,20 +241,21 @@ export default function SynthesizerPage() {
         if (!result?.job || !result?.tstrBenchmark || !result?.fidelity) {
           throw new Error('Incomplete benchmark response; metrics are unavailable.');
         }
-        setJobResult(result.job);
+        setJobResult({ ...result.job, reportId: result.reportId, algorithm, sourcePreview:realRows });
         setAuditResult(result.fidelity);
         setTstrResult(result.tstrBenchmark);
-        setModeBadge('LIVE_BENCHMARK');
+        setModeBadge('Benchmarked run');
         setNotice(`Exploratory ${result.tstrBenchmark.benchmarkMode} (${result.tstrBenchmark.taskType}, ${result.tstrBenchmark.runs} split${result.tstrBenchmark.runs > 1 ? 's' : ''}) completed. Job ID: ${result.job.jobId}`);
       } else {
         if (algorithm === 'smote' && (!targetCol || taskType !== 'classification')) {
           throw new Error('SMOTE-NC requires a classification target column to identify the minority class.');
         }
         const synthResponse = await runSynthesisJob({
+          audit:includeAudit, ...(runName.trim()?{name:runName.trim()}:{}),
           datasetId,
           algorithm,
           rowCount: sampleCount,
-          seed: Number(seed) || 42,
+          seed: seed === '' ? 42 : Number(seed),
           params,
           ...(targetCol ? { targetCol, taskType } : {}),
         });
@@ -225,22 +264,18 @@ export default function SynthesizerPage() {
           throw new Error('Synthesis completed without returning a job ID.');
         }
 
-        const auditResponse = await runFidelityAudit({
-          datasetId,
-          synthesisJobId: synthJob.jobId,
-        });
-
-        setJobResult(synthJob);
-        setAuditResult(auditResponse?.data || null);
+        setJobResult({...synthJob,sourcePreview:realRows});
+        setAuditResult(synthJob.fidelity);
         setTstrResult(null);
-        setModeBadge('SYNTHESIS_ONLY');
-        setNotice(`Synthesized ${synthJob.rowCount} rows (${algorithm}) and completed statistical fidelity audit. Job ID: ${synthJob.jobId}`);
+        setModeBadge(synthJob.fidelity ? 'Audited run' : 'Generated run');
+        setNotice(`Synthesized ${synthJob.rowCount} rows (${algorithm}) ${synthJob.fidelity ? 'with a fidelity audit' : 'without an audit'}. Job ID: ${synthJob.jobId}`);
       }
 
       await loadJobs();
     } catch (error) {
       setModeBadge('FAILED');
-      setNotice(`${error.message} No demo metrics have been substituted.`);
+      setNotice(error.message);
+      await loadJobs();
     } finally {
       setRunning(false);
     }
@@ -301,23 +336,25 @@ export default function SynthesizerPage() {
   const synthAcc = tstrResult?.syntheticAccuracy != null ? tstrResult.syntheticAccuracy.toFixed(4) : 'Not evaluated';
   const retentionStr = tstrResult?.tstrRetention != null ? `${tstrResult.tstrRetention.toFixed(1)}%` : 'Not defined';
   const liftStr = tstrResult?.macroF1Lift != null ? tstrResult.macroF1Lift.toFixed(4) : 'Not evaluated';
-  const isRecommended = false;
 
   const selectedDatasetObj = datasets.find((ds) => (ds._id || ds.id) === datasetId);
 
+  const invalidGenerator = !Number.isInteger(seed) || seed < 1 || seed > 2147483646 ||
+    (algorithm === 'smote' && (!targetCol || taskType !== 'classification'));
   return (
     <div className="synth-page">
       <header className="synth-header">
         <div>
-          <span className="synth-eyebrow">Synthesizer lab</span>
-          <h1 className="synth-title">Synthesis &amp; evaluation lab</h1>
+
+          <h1 className="synth-title">Synthesizer</h1>
           <p className="synth-subtitle">
-            Generate synthetic tabular records, inspect statistical fidelity (KS-test, Wasserstein-1,
-            closest-record distance), and optionally run an exploratory KNN holdout benchmark.
+            Generate new rows from your table. Compare their distributions with the source, or use a real holdout to measure how much predictive signal they retain.
           </p>
         </div>
 
         <div className="synth-actions-bar">
+          <Link className="synth-btn" to={jobResult?.jobId ? '/runs?jobId=' + encodeURIComponent(jobResult.jobId) : '/runs'}>{jobResult?.jobId ? 'Inspect saved run' : 'Saved runs'}</Link>
+          <Link className="synth-btn" to={jobResult?.reportId ? '/reports?reportId=' + encodeURIComponent(jobResult.reportId) : '/reports'}>{jobResult?.reportId ? 'Open benchmark report' : 'Evaluation reports'}</Link>
           {jobResult?.jobId && (
             <Link className="synth-btn" to={`/exports?jobId=${encodeURIComponent(jobResult.jobId)}`}>
               <FileDown size={16} strokeWidth={1.5} />
@@ -328,7 +365,7 @@ export default function SynthesizerPage() {
             type="button"
             className="synth-btn synth-btn-primary"
             onClick={handleRunFullPipeline}
-            disabled={running}
+            disabled={invalidGenerator || running || !!working || sourceBusy || !datasetId || !Number.isInteger(sampleCount) || sampleCount<1 || (runMode==='benchmark' && !targetCol)}
           >
             {running ? <Loader2 size={16} strokeWidth={1.5} /> : <Play size={16} strokeWidth={1.5} />}
             <span>
@@ -336,30 +373,32 @@ export default function SynthesizerPage() {
                 ? 'Running pipeline...'
                 : runMode === 'benchmark'
                   ? 'Run synthesis & benchmark'
-                  : 'Run synthesis & audit'}
+                  : includeAudit ? 'Generate & audit' : 'Generate rows'}
             </span>
           </button>
         </div>
       </header>
 
-      {!isAuthenticated && (
-        <div className="synth-notice">
-          <ShieldCheck size={16} />
-          <span>
-            <Link to="/auth" style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>Sign in</Link> to synthesize your uploaded datasets, or toggle illustrative demo mode below.
-          </span>
-        </div>
-      )}
-
       {notice && (
-        <div className="synth-notice">
+        <div className="synth-notice" role="status">
           <Sparkles size={16} />
           <span>{notice}</span>
         </div>
       )}
 
+      <fieldset className="synth-panel source-dock" disabled={running || !!working || sourceBusy}>
+        <legend>Source table</legend>
+        <label>Upload CSV or JSON<input type="file" accept=".csv,.json" onChange={uploadSource}/></label>
+        <label>Saved sources<select className="synth-select" value={datasetId} onChange={e=>selectSource(datasets.find(d=>d._id===e.target.value))}>
+          <option value="">Choose a saved table</option>{datasets.map(ds=><option key={ds._id} value={ds._id}>{ds.name}</option>)}
+        </select></label>
+        <div>{selectedDatasetObj && <strong>{selectedDatasetObj.rowCount} rows · {selectedDatasetObj.headers.length} columns</strong>}
+          {sourcePage < sourcePages && <button className="synth-btn" type="button" onClick={moreSources}>Load more sources</button>}
+          {!datasets.length && !sourceBusy && <button className="synth-btn" type="button" onClick={()=>uploadSource()}>Use a sample table</button>}</div>
+      </fieldset>
+      {working==='upload' && <p role="status">Uploading and profiling your source…</p>}
       <div className="synth-layout">
-        <section className="synth-panel">
+        <fieldset className="synth-panel synth-controls" disabled={running || !!working}>
           <div className="synth-panel-title">
             <span>1. Generative Engine &amp; Mode</span>
             {modeBadge && <span className="algo-tag">{modeBadge}</span>}
@@ -378,10 +417,14 @@ export default function SynthesizerPage() {
               className={`synth-mode-btn ${runMode === 'synthesize' ? 'active' : ''}`}
               onClick={() => setRunMode('synthesize')}
             >
-              Synthesize + Audit Only
+              Generate rows
             </button>
           </div>
 
+          {runMode === 'synthesize' && <label className="synth-field">
+            <span><input type="checkbox" checked={includeAudit} onChange={e => setIncludeAudit(e.target.checked)} /> Compare with source after generation</span>
+            <small>Includes column distributions and closest-record distances. Larger tables take longer to audit.</small>
+          </label>}
           <div className="algo-list">
             {ALGORITHMS.map((item) => (
               <button
@@ -398,38 +441,6 @@ export default function SynthesizerPage() {
               </button>
             ))}
           </div>
-
-          <div className="synth-field">
-            <label className="synth-label" htmlFor="synth-dataset-select">
-              <span>Source Dataset</span>
-            </label>
-            <select
-              id="synth-dataset-select"
-              className="synth-select"
-              value={datasetId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setDatasetId(nextId);
-                const ds = datasets.find((d) => (d._id || d.id) === nextId);
-                setTargetCol(ds?.targetColumn || '');
-              }}
-            >
-              <option value="">Select a dataset</option>
-              {datasets.map((ds) => {
-                const id = ds._id || ds.id;
-                return (
-                  <option key={id} value={id}>
-                    {ds.name} ({ds.rowCount} rows)
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          <label className="synth-checkbox">
-            <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
-            Illustrative demo mode (fixed examples, no measured results)
-          </label>
 
           <div className="synth-field">
             <label className="synth-label" htmlFor="target-column">
@@ -453,7 +464,7 @@ export default function SynthesizerPage() {
                   setTaskType('classification');
                 }
               }}
-              disabled={demoMode}
+
             >
               <option value="">{runMode === 'benchmark' ? 'Select target column' : 'None (unconditional synthesis)'}</option>
               {(selectedDatasetObj?.headers || []).map((name) => (
@@ -464,7 +475,7 @@ export default function SynthesizerPage() {
             </select>
           </div>
 
-          {targetCol && !demoMode && (
+          {targetCol && (
             <div className="synth-field">
               <span className="synth-label">Target Task Type</span>
               <div className="synth-mode-toggle" role="group" aria-label="Task type">
@@ -496,11 +507,10 @@ export default function SynthesizerPage() {
             </label>
             <input
               id="synth-sample-count"
-              className="synth-range"
-              type="range"
-              min={50}
-              max={1000}
-              step={50}
+              className="synth-select"
+              type="number"
+              min={1}
+              step={1}
               value={sampleCount}
               onChange={(e) => setSampleCount(Number(e.target.value))}
             />
@@ -542,6 +552,13 @@ export default function SynthesizerPage() {
             )}
           </div>
 
+          {runMode === 'benchmark' && <div className="synth-field">
+            <label htmlFor="synth-model" className="synth-label">Benchmark estimator</label>
+            <select id="synth-model" className="synth-select" value={modelType} onChange={e => setModelType(e.target.value)}>
+              <option value="knn">3-nearest-neighbors</option>
+              <option value="decision_tree">Decision tree · depth 4</option>
+            </select>
+          </div>}
           {runMode === 'benchmark' && (
             <div className="synth-field">
               <label className="synth-label" htmlFor="synth-runs">
@@ -553,7 +570,7 @@ export default function SynthesizerPage() {
                 className="synth-select"
                 value={runs}
                 onChange={(e) => setRuns(Number(e.target.value))}
-                disabled={demoMode}
+
               >
                 <option value={1}>1 split (seed {seed})</option>
                 <option value={3}>3 splits (seeds {seed}–{seed + 2}, mean ± std)</option>
@@ -626,39 +643,37 @@ export default function SynthesizerPage() {
                 checked={correlationPreservation}
                 onChange={(e) => setCorrelationPreservation(e.target.checked)}
               />
-              <span>Enforce Positive Semi-Definite Correlation Preservation</span>
+              <span>Model correlations between numeric columns</span>
             </label>
           )}
-        </section>
+          {algorithm==='copula' ? <label className="synth-field">Fit within a category
+            <select className="synth-select" value={conditionBy===targetCol?'':conditionBy} onChange={e=>setConditionBy(e.target.value)}>
+              <option value="">Pool categories</option>{selectedDatasetObj?.columns?.filter(c=>c.dataType==='categorical' && c.name!==targetCol).map(c=><option key={c.name}>{c.name}</option>)}
+            </select><small>Fits separate numeric distributions within each selected category and target class.</small></label> :
+            <div className="synth-field"><label><input type="checkbox" checked={keepRange} onChange={e=>setKeepRange(e.target.checked)}/> Keep numeric values within the observed group range</label>
+            <label><input type="checkbox" checked={keepIntegers} onChange={e=>setKeepIntegers(e.target.checked)}/> Keep whole-number columns integral</label></div>}
+          <label className="synth-field">Run name (optional)<input className="synth-select" value={runName} maxLength={100} onChange={e=>setRunName(e.target.value)}/></label>
+        </fieldset>
 
         <div className="synth-results-col">
+          <section className="synth-panel"><div className="synth-panel-title"><h2>Sample bench</h2>
+            <button className="synth-btn" disabled={invalidGenerator || !datasetId || running || !!working || sourceBusy} onClick={previewBatch}>{working==='preview'?'Generating…':'Preview 12 rows'}</button></div>
+            <p>Inspect a small, unsaved batch fitted to your source. A benchmark fits its generator separately on training rows.</p>
+            {draft?.config===previewConfig && <div className="synth-table-wrap"><table className="synth-table"><thead><tr>{draft.headers.map(h=><th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{draft.preview.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v===null?'—':String(v)}</td>)}</tr>)}</tbody></table></div>}
+          </section>
           {!jobResult ? (
-            <div
-              className="synth-panel"
-              style={{
-                minHeight: '280px',
-                justifyContent: 'center',
-                alignItems: 'center',
-                textAlign: 'center',
-              }}
-            >
-              <FlaskConical size={34} color="#f59e0b" />
-              <h2 style={{ fontSize: '1.1rem' }}>Ready to Synthesize &amp; Audit</h2>
-              <p
-                style={{
-                  color: 'var(--text-secondary)',
-                  fontSize: '0.86rem',
-                  maxWidth: '460px',
-                  lineHeight: 1.5,
-                }}
-              >
-                Choose a generator, source dataset, and execution mode on the left, then click{' '}
-                <strong>{runMode === 'benchmark' ? 'Run synthesis & benchmark' : 'Run synthesis & audit'}</strong>.
-              </p>
-            </div>
+            <section className="synth-panel">
+              <h2>Source preview</h2>
+              {realRows.length ? <div className="synth-table-wrap"><table className="synth-table">
+                <thead><tr>{realHeaders.map(h=><th key={h}>{h}</th>)}</tr></thead>
+                <tbody>{realRows.slice(0,5).map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{value==null?'—':String(value)}</td>)}</tr>)}</tbody>
+              </table></div> : <p>{datasetId ? 'Source preview unavailable or loading.' : 'Upload a table or use the sample above to see its columns and first five rows.'}</p>}
+            </section>
           ) : (
             <>
-              <section className="synth-panel">
+              <DistributionReview fidelity={auditResult} benchmark={Boolean(tstrResult)} />
+              {auditResult && <section className="synth-panel">
                 <div className="synth-panel-title">
                   <span>2. Statistical Fidelity &amp; Closest-Record Diagnostics</span>
                   <span className="algo-tag">
@@ -746,18 +761,18 @@ export default function SynthesizerPage() {
                     </div>
                   </div>
                 )}
-              </section>
+              </section>}
 
               {tstrResult && (
                 <section className="synth-panel">
                   <div className="synth-panel-title">
                     <span>
-                      3. Exploratory downstream benchmark (KNN · {tstrResult.taskType === 'regression' ? 'Regression' : 'Classification'})
+                      3. Exploratory downstream benchmark ({tstrResult.modelType === 'decision_tree' ? 'Decision tree' : '3-NN'} · {tstrResult.taskType === 'regression' ? 'Regression' : 'Classification'})
                     </span>
                     <ShieldCheck size={16} color="#10b981" />
                   </div>
 
-                  <div className={`verdict-banner ${isRecommended ? '' : 'warn'}`}>
+                  <div className="verdict-banner warn">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                       <CheckCircle2 size={18} color="#f59e0b" />
                       <div>
@@ -783,7 +798,7 @@ export default function SynthesizerPage() {
                     <div className="tstr-compare-grid">
                       <div className="tstr-card">
                         <div className="kpi-label" style={{ marginBottom: '0.5rem' }}>
-                          Baseline (Real-Trained KNN)
+                          Baseline (real training rows)
                         </div>
                         <div className="tstr-row">
                           <span>R² Score</span>
@@ -810,7 +825,7 @@ export default function SynthesizerPage() {
 
                       <div className="tstr-card" style={{ borderColor: 'rgba(16, 185, 129, 0.35)' }}>
                         <div className="kpi-label" style={{ marginBottom: '0.5rem', color: 'var(--accent-emerald)' }}>
-                          TSTR (Synthetic-Trained KNN)
+                          Generated training arm
                         </div>
                         <div className="tstr-row">
                           <span>R² Score</span>
@@ -954,9 +969,9 @@ export default function SynthesizerPage() {
                 >
                   <Manifold3DViewer
                     rows={fullSynthRows}
-                    realRows={demoMode ? [] : realRows}
+                    realRows={jobResult.sourcePreview ?? []}
                     headers={previewCols}
-                    algorithm={algorithm}
+                    algorithm={jobResult.algorithm}
                   />
                 </Suspense>
               </section>
@@ -994,7 +1009,7 @@ export default function SynthesizerPage() {
             </>
           )}
 
-          {isAuthenticated && reports.length > 0 && (
+          {reports.length > 0 && (
             <section className="synth-panel">
               <div className="synth-panel-title">
                 <span>Saved Evaluation Reports ({reports.length})</span>
@@ -1016,11 +1031,11 @@ export default function SynthesizerPage() {
                       return (
                         <div key={rep._id} className="report-compare-card">
                           <div className="kpi-label">
-                            Compare #{idx + 1} · {bench.provenance?.algorithm || rep.provenance?.algorithm || 'copula'}
+                            Compare #{idx + 1} · {bench.provenance?.algorithm || rep.provenance?.algorithm || 'Unavailable'}
                           </div>
                           <div className="tstr-row">
                             <span>Target / Task</span>
-                            <span className="mono">{rep.targetColumn} ({bench.taskType || 'classification'})</span>
+                            <span className="mono">{rep.targetColumn} ({bench.taskType || 'Unavailable'})</span>
                           </div>
                           <div className="tstr-row">
                             <span>{metricLabel}</span>
@@ -1038,7 +1053,7 @@ export default function SynthesizerPage() {
                           </div>
                           <div className="tstr-row">
                             <span>Holdout Splits</span>
-                            <span className="mono">{rep.runs || bench.runs || 1} ({rep.scientificValidity})</span>
+                            <span className="mono">{rep.runs ?? bench.runs ?? '—'} ({rep.scientificValidity})</span>
                           </div>
                         </div>
                       );
@@ -1068,9 +1083,9 @@ export default function SynthesizerPage() {
                       return (
                         <tr key={rep._id}>
                           <td>{rep.targetColumn}</td>
-                          <td>{bench.taskType || 'classification'}</td>
+                          <td>{bench.taskType || 'Unavailable'}</td>
                           <td>{rep.provenance?.algorithm || bench.provenance?.algorithm || '—'}</td>
-                          <td>{rep.runs || bench.runs || 1}</td>
+                          <td>{rep.runs ?? bench.runs ?? '—'}</td>
                           <td>
                             {synVal != null
                               ? `${isReg ? 'R²' : 'F1'} ${Number(synVal).toFixed(4)}`
@@ -1102,7 +1117,7 @@ export default function SynthesizerPage() {
             </section>
           )}
 
-          {isAuthenticated && recentJobs.length > 0 && (
+          {recentJobs.length > 0 && (
             <section className="synth-panel">
               <div className="synth-panel-title">
                 <span>Saved Synthesis Jobs</span>

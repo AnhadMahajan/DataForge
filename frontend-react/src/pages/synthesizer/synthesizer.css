@@ -4,6 +4,47 @@
   gap: 24px;
 }
 
+.source-dock.synth-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  min-width: 0;
+  margin: 0;
+}
+
+.source-dock legend {
+  padding: 0 8px;
+  font-weight: 600;
+  color: var(--accent-emerald);
+}
+
+.source-dock label, .source-dock > div {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.source-dock input::file-selector-button {
+  padding: 9px 12px;
+  margin-right: 8px;
+  border: 1px solid var(--border-active);
+  border-radius: 5px;
+  background: var(--bg-obsidian);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.distribution-bars { width: 100%; table-layout: fixed; }
+.distribution-bars th { overflow-wrap: anywhere; }
+.distribution-bars td i {
+  display: block;
+  height: 5px;
+  border-radius: 2px;
+  margin-top: 4px;
+  background: #8bc4aa;
+}
+.distribution-bars td i.generated { background: #efac7b; }
+
 .synth-header {
   display: flex;
   flex-wrap: wrap;

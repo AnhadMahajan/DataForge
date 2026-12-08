@@ -11,34 +11,20 @@ import User from '../models/User.js';
  * Protect routes - verifies JWT Bearer token and attaches user to req.user
  */
 export async function protect(req, res, next) {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer ')
-  ) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const secret = jwtSecret();
-      const decoded = jwt.verify(token, secret);
-
-      req.user = await User.findById(decoded.id).select('-password');
-
-      if (!req.user || isRetiredDemoUser(req.user)) {
-        res.status(401);
-        throw new Error('Not authorized, user not found');
-      }
-
-      return next();
-    } catch (error) {
-      res.status(401);
-      return next(error);
-    }
+  const bearer = req.headers.authorization;
+  if (!bearer?.startsWith('Bearer ')) {
+    return next(Object.assign(new Error('Sign in to access this workspace'), { status: 401 }));
   }
-
-  if (!token) {
-    res.status(401);
-    return next(new Error('Not authorized, no token provided'));
+  try {
+    const decoded = jwt.verify(bearer.slice(7), jwtSecret(), { algorithms: ['HS256'] });
+    const user = await User.findById(decoded.id).select('-password');
+    if (!user || isRetiredDemoUser(user) || (decoded.version ?? 0) !== (user.sessionVersion ?? 0)) {
+      return next(Object.assign(new Error('Session expired. Please sign in again.'), { status: 401 }));
+    }
+    req.user = user;
+    next();
+  } catch (error) {
+    next(error);
   }
 }
 

@@ -11,7 +11,6 @@ import {
 import { loginUser } from './authService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
 
 function validateLoginFields(email, password) {
   const errors = {};
@@ -25,8 +24,7 @@ function validateLoginFields(email, password) {
 
   if (!password) {
     errors.password = 'Password is required.';
-  } else if (password.length < MIN_PASSWORD_LENGTH) {
-    errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+
   }
 
   return errors;
@@ -107,7 +105,6 @@ export default function LoginForm({ onSuccess, onSwitchToSignup }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="login-email">
           <span>Email Address</span>
-          <span className="auth-label-hint">IDENTITY</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -138,7 +135,6 @@ export default function LoginForm({ onSuccess, onSwitchToSignup }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="login-password">
           <span>Password</span>
-          <span className="auth-label-hint">MIN {MIN_PASSWORD_LENGTH} CHARS</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -185,7 +181,7 @@ export default function LoginForm({ onSuccess, onSwitchToSignup }) {
           </>
         ) : (
           <>
-            <span>Enter Studio</span>
+            <span>Sign in</span>
             <ArrowRight size={16} className="auth-cta-arrow" />
           </>
         )}

@@ -43,8 +43,12 @@ export function validateGeneration(headers, rows, rowCount, seed, algorithm, par
   if (estimatedBytes > limit('MAX_OUTPUT_BYTES', 2 * 1024 * 1024)) throw inputError('Estimated output exceeds MAX_OUTPUT_BYTES', 413);
   if (!['copula', 'kde', 'smote', 'gaussian_jitter'].includes(algorithm)) throw inputError('Unsupported algorithm');
   if (!params || typeof params !== 'object' || Array.isArray(params)) throw inputError('params must be an object');
-  const supported = new Set(['kNeighbors', 'jitterStd', 'noiseVariance', 'bandwidthMultiplier', 'correlationPreservation']);
+  const supported = new Set(['kNeighbors', 'jitterStd', 'noiseVariance', 'bandwidthMultiplier', 'correlationPreservation', 'conditionBy', 'keepRange', 'keepIntegers']);
   if (Object.keys(params).some(key => !supported.has(key))) throw inputError('Unsupported synthesis parameter');
+  if (params.conditionBy !== undefined && (algorithm !== 'copula' || !headers.includes(params.conditionBy))) throw inputError('Choose an existing column for conditional copula sampling');
+  for (const key of ['keepRange','keepIntegers']) {
+    if (params[key] !== undefined && typeof params[key] !== 'boolean') throw inputError(key + ' must be boolean');
+  }
   if (params.correlationPreservation !== undefined && typeof params.correlationPreservation !== 'boolean') throw inputError('correlationPreservation must be boolean');
   integer(params.kNeighbors ?? 5, 'kNeighbors', 1, 100);
   const noise = params.jitterStd ?? params.noiseVariance ?? 0.05;

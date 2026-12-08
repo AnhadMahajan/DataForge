@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import './exports.css';
-import { getAuthToken } from '../../api/client';
 import {
   getAuditLogs,
   getExportFormats,
@@ -28,13 +27,16 @@ const DEFAULT_OPTIONS = {
 export default function ExportsPage() {
   const [searchParams] = useSearchParams();
   const initialJobId = searchParams.get('jobId') || '';
-  const isAuthenticated = Boolean(getAuthToken());
 
   const [selectedFormat, setSelectedFormat] = useState('csv');
   const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, jobId: initialJobId });
   const [jobs, setJobs] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [formatStats, setFormatStats] = useState({ formatCount: 3, dialectCount: 1 });
+  const [formatStats, setFormatStats] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    if (initialJobId) setOptions(previous => ({ ...previous, jobId: initialJobId }));
+  }, [initialJobId]);
   const [isExporting, setIsExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   const [previewState, setPreviewState] = useState({
@@ -46,11 +48,14 @@ export default function ExportsPage() {
   });
 
   const refreshLogsAndJobs = useCallback(async () => {
-    if (!getAuthToken()) return;
+    setLoadError('');
     const [jobsRes, logsRes] = await Promise.allSettled([
       listExportableJobs(50),
       getAuditLogs(50),
     ]);
+
+    const failed = [jobsRes.status === 'rejected' && 'saved runs', logsRes.status === 'rejected' && 'export history'].filter(Boolean);
+    if (failed.length) setLoadError('Could not load ' + failed.join(' and ') + '.');
 
     if (jobsRes.status === 'fulfilled') {
       const list = Array.isArray(jobsRes.value?.data) ? jobsRes.value.data : [];
@@ -71,13 +76,9 @@ export default function ExportsPage() {
     getExportFormats()
       .then((res) => {
         if (!active || !res) return;
-        const formats = Array.isArray(res.formats) ? res.formats.length : 3;
-        const dialects = Array.isArray(res.dialects) ? res.dialects.length : 1;
-        setFormatStats({ formatCount: formats, dialectCount: dialects });
+        setFormatStats({ formatCount: res.formats.length, dialectCount: res.dialects.length });
       })
-      .catch(() => {
-        // Keep default stats when offline
-      });
+      .catch(() => { if (active) setFormatStats(null); });
     refreshLogsAndJobs();
     return () => {
       active = false;
@@ -89,17 +90,14 @@ export default function ExportsPage() {
     setStatusMessage(null);
 
     try {
-      if (!getAuthToken()) {
-        throw new Error('Please sign in first to export jobs and view audit logs.');
-      }
-
       if (selectedFormat === 'csv') {
         const res = await exportCsv({
           jobId: options.jobId,
           filename: `${options.targetName}.csv`,
           delimiter: options.delimiter,
         });
-        const csvText = typeof res === 'string' ? res : res.csv || res.content || JSON.stringify(res, null, 2);
+        const csvText = typeof res === 'string' ? res : res?.csv ?? res?.content;
+        if (typeof csvText !== 'string') throw new Error('The server returned an invalid CSV export.');
         triggerBlobDownload(csvText, `${options.targetName}.csv`, 'text/csv;charset=utf-8');
         setStatusMessage({ type: 'success', text: `Downloaded ${options.targetName}.csv` });
       } else if (selectedFormat === 'json') {
@@ -124,7 +122,8 @@ export default function ExportsPage() {
           includeDropTable: Boolean(options.includeDropTable),
           filename: `${options.targetName}.sql`,
         });
-        const sqlText = typeof res === 'string' ? res : res.sql || res.ddl || JSON.stringify(res, null, 2);
+        const sqlText = typeof res === 'string' ? res : res?.sql ?? res?.ddl;
+        if (typeof sqlText !== 'string') throw new Error('The server returned an invalid SQL export.');
         setPreviewState({
           isOpen: true,
           title: `SQL DDL Preview (${options.dialect}) — ${options.targetName}.sql`,
@@ -157,18 +156,12 @@ export default function ExportsPage() {
             review compliance events.
           </p>
         </div>
-        <ExportStatsBar
-          formatCount={formatStats.formatCount}
-          dialectCount={formatStats.dialectCount}
-        />
+        {formatStats && <ExportStatsBar {...formatStats}/>}
+        <Link to="/runs">Choose a saved run</Link>
       </header>
-
-      {!isAuthenticated && (
-        <div className="export-status-banner">
-          <Link to="/auth" style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>Sign in</Link>{' '}
-          to select your synthesis jobs, download exports, and view your compliance audit trail.
-        </div>
-      )}
+      {loadError && <div className="export-status-banner" role="alert">
+        {loadError} <button type="button" onClick={refreshLogsAndJobs}>Retry</button>
+      </div>}
 
       <div className="delivery-layout">
         <section>

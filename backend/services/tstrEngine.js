@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createPrng, executeSynthesis } from './synthesisEngine.js';
 import { inputError, validateMatrix, validateTarget, integer, checkWork, resolveSchema } from './inputValidation.js';
 import { parseNumeric, isMissing } from './profilingService.js';
+import { fitDecisionTree, treeSettings } from './decisionTree.js';
 export function randomSplit(rowCount, testSize, seed) {
   if (!Number.isFinite(testSize) || testSize <= 0 || testSize >= 1) throw inputError('testSize must be in (0, 1)');
   integer(seed, 'seed', 1, 2147483646);
@@ -76,6 +77,7 @@ export function fitPreprocessor(headers, trainRows, targetCol, schema) {
   return {
     schema: columns,
     width,
+    featureNames: transforms.flatMap((t,i) => Array(t.width).fill(headers[featureIndices[i]])),
     transform: rows => rows.map(row => transforms.flatMap(t => t.apply(row)))
   };
 }
@@ -143,15 +145,25 @@ export function evaluateRegressionPredictions(actual, predicted) {
   let sse = 0;
   let sst = 0;
   let absErr = 0;
+  const absoluteErrors = [];
   for (let i = 0; i < actual.length; i++) {
     const err = actual[i] - predicted[i];
     sse += err * err;
     absErr += Math.abs(err);
+    absoluteErrors.push(Math.abs(err));
     const diff = actual[i] - meanY;
     sst += diff * diff;
   }
   const mse = sse / n;
+  absoluteErrors.sort((a,b) => a-b);
+  function percentile(q) {
+    const index = (absoluteErrors.length-1)*q;
+    const lower = Math.floor(index);
+    return absoluteErrors[lower] + (index-lower)*(absoluteErrors[Math.ceil(index)]-absoluteErrors[lower]);
+  }
   return {
+    medianAbsoluteError: percentile(.5),
+    p90AbsoluteError: percentile(.9),
     rmse: Math.sqrt(mse),
     mae: absErr / n,
     r2: sst > 0 ? 1 - sse / sst : (sse === 0 ? 1 : 0)
@@ -182,7 +194,7 @@ export async function executeTstrBenchmark({
   schema
 }) {
   if (syntheticData !== undefined) throw inputError('TSTR generates its own training data; pre-generated syntheticData is not accepted');
-  if (modelType !== 'knn') throw inputError('Only modelType knn is supported');
+  if (!['knn','decision_tree'].includes(modelType)) throw inputError('Supported benchmark models are knn and decision_tree');
   integer(runs, 'runs', 1, 5);
   validateMatrix(headers, realData, 'realData');
   const targetIdx = validateTarget(headers, realData, targetCol, taskType);
@@ -200,7 +212,11 @@ export async function executeTstrBenchmark({
     const trainRows = trainIndices.map(i => realData[i]);
     const testRows = testIndices.map(i => realData[i]);
     const preprocessing = fitPreprocessor(headers, trainRows, targetCol, schema);
-    checkWork((r + 1) * testRows.length * (trainRows.length * (algorithm === 'smote' ? 2 : 1) + rowCount) * preprocessing.width);
+    const fitRows = trainRows.length * (algorithm === 'smote' ? 2 : 1) + rowCount;
+    const effort = modelType === 'decision_tree'
+      ? treeSettings.maxDepth * (fitRows * Math.ceil(Math.log2(fitRows + 1)) * preprocessing.width + 2 * testRows.length)
+      : testRows.length * fitRows * preprocessing.width;
+    checkWork((r + 1) * effort);
     const generated = await executeSynthesis({
       headers,
       data: trainRows,
@@ -216,12 +232,28 @@ export async function executeTstrBenchmark({
     const trainX = preprocessing.transform(trainRows);
     const modelX = preprocessing.transform(modelRows);
     const queries = preprocessing.transform(testRows);
+    const importance = {};
+    function predictArm(x, labels, classes, arm) {
+      if (modelType === 'knn') return classes ? predict(x, labels, queries, classes) : predictRegression(x, labels, queries);
+      const tree = fitDecisionTree(x, labels, Boolean(classes));
+      if (r === 0) {
+        const gains = new Map();
+        tree.gainByFeature.forEach((gain,i) => {
+          const name = preprocessing.featureNames[i];
+          gains.set(name, (gains.get(name) ?? 0) + gain);
+        });
+        const total = tree.gainByFeature.reduce((sum,gain) => sum + gain, 0);
+        importance[arm] = [...gains].map(([column,gain]) => ({ column, share:total ? gain/total : 0 }))
+          .sort((a,b) => b.share-a.share);
+      }
+      return tree.predict(queries);
+    }
 
     if (taskType === 'classification') {
       const classes = [...new Set(trainRows.map(row => JSON.stringify(row[targetIdx])))].sort();
       const actual = testRows.map(row => JSON.stringify(row[targetIdx]));
-      const baseline = evaluatePredictions(actual, predict(trainX, trainRows.map(row => JSON.stringify(row[targetIdx])), queries, classes), classes);
-      const synthetic = evaluatePredictions(actual, predict(modelX, modelRows.map(row => JSON.stringify(row[targetIdx])), queries, classes), classes);
+      const baseline = evaluatePredictions(actual, predictArm(trainX, trainRows.map(row => JSON.stringify(row[targetIdx])), classes, 'baseline'), classes);
+      const synthetic = evaluatePredictions(actual, predictArm(modelX, modelRows.map(row => JSON.stringify(row[targetIdx])), classes, 'generated'), classes);
       splitResults.push({
         splitSeed,
         trainIndices,
@@ -235,12 +267,13 @@ export async function executeTstrBenchmark({
         synthetic,
         classes: classes.map(c => JSON.parse(c)),
         macroF1Lift: synthetic.f1 - baseline.f1,
+        importance,
         tstrRetention: baseline.accuracy > 0 ? 100 * synthetic.accuracy / baseline.accuracy : null
       });
     } else {
       const actual = testRows.map(row => parseNumeric(row[targetIdx]));
-      const baseline = evaluateRegressionPredictions(actual, predictRegression(trainX, trainRows.map(row => parseNumeric(row[targetIdx])), queries));
-      const synthetic = evaluateRegressionPredictions(actual, predictRegression(modelX, modelRows.map(row => parseNumeric(row[targetIdx])), queries));
+      const baseline = evaluateRegressionPredictions(actual, predictArm(trainX, trainRows.map(row => parseNumeric(row[targetIdx])), null, 'baseline'));
+      const synthetic = evaluateRegressionPredictions(actual, predictArm(modelX, modelRows.map(row => parseNumeric(row[targetIdx])), null, 'generated'));
       splitResults.push({
         splitSeed,
         trainIndices,
@@ -254,6 +287,7 @@ export async function executeTstrBenchmark({
         synthetic,
         classes: [],
         r2Lift: synthetic.r2 - baseline.r2,
+        importance,
         rmseDelta: synthetic.rmse - baseline.rmse
       });
     }
@@ -263,6 +297,8 @@ export async function executeTstrBenchmark({
   const benchmarkMode = algorithm === 'smote' ? 'AUGMENTED_TRTR' : 'TSTR';
   const provenance = {
     version: 2,
+    modelType,
+    ...(modelType === 'decision_tree' ? { treeSettings, firstSplitImportance:primary.importance } : {}),
     datasetHash,
     trainIndices: primary.trainIndices,
     testIndices: primary.testIndices,

@@ -2,6 +2,7 @@
   "framework": null,
   "buildCommand": "cd frontend-react && npm install && npm run build",
   "outputDirectory": "frontend-react/dist",
+  "functions": { "api/index.js": { "includeFiles": "backend/services/**" } },
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [

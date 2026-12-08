@@ -10,10 +10,10 @@ import {
   User,
 } from 'lucide-react';
 import { registerUser } from './authService';
+import { newPasswordError } from './passwordPolicy';
 import PasswordStrengthMeter from './PasswordStrengthMeter';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
 const MIN_NAME_LENGTH = 2;
 
 function validateSignupFields(name, email, password) {
@@ -35,8 +35,8 @@ function validateSignupFields(name, email, password) {
 
   if (!password) {
     errors.password = 'Password is required.';
-  } else if (password.length < MIN_PASSWORD_LENGTH) {
-    errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+  } else if (newPasswordError(password)) {
+    errors.password = newPasswordError(password);
   }
 
   return errors;
@@ -131,7 +131,6 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="signup-name">
           <span>Full Name</span>
-          <span className="auth-label-hint">MAX 60 CHARS</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -141,7 +140,7 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
             id="signup-name"
             type="text"
             className={`auth-input has-icon ${fieldErrors.name ? 'auth-input-error' : ''}`}
-            placeholder="Ada Lovelace"
+            placeholder="Your name"
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             onBlur={() => handleBlur('name')}
@@ -163,7 +162,6 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="signup-email">
           <span>Email Address</span>
-          <span className="auth-label-hint">IDENTITY</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -194,7 +192,6 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
       <div className="auth-field">
         <label className="auth-label" htmlFor="signup-password">
           <span>Password</span>
-          <span className="auth-label-hint">MIN {MIN_PASSWORD_LENGTH} CHARS</span>
         </label>
         <div className="auth-input-wrap">
           <span className="auth-input-icon" aria-hidden="true">
@@ -231,7 +228,7 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
             <span>{fieldErrors.password}</span>
           </span>
         )}
-        <PasswordStrengthMeter password={password} />
+        <PasswordStrengthMeter password={password}/>
       </div>
 
       <button type="submit" className="auth-btn auth-btn-primary auth-submit-cta" disabled={loading}>
@@ -242,7 +239,7 @@ export default function SignupForm({ onSuccess, onSwitchToLogin }) {
           </>
         ) : (
           <>
-            <span>Create Studio Account</span>
+            <span>Create account</span>
             <ArrowRight size={16} className="auth-cta-arrow" />
           </>
         )}

@@ -24,7 +24,7 @@ export default function ExportOptionsPanel({
       <div className="export-options-grid">
         <div className="export-field">
           <label htmlFor="export-job-select">Synthesis Job</label>
-          {jobs.length > 0 ? (
+          {jobs.length > 0 || options.jobId ? (
             <select
               id="export-job-select"
               className="export-select"
@@ -33,6 +33,9 @@ export default function ExportOptionsPanel({
               required
             >
               <option value="">Select a synthesis job</option>
+              {options.jobId && !jobs.some(job => job._id === options.jobId) && (
+                <option value={options.jobId}>Selected run · {options.jobId}</option>
+              )}
               {jobs.map((job) => (
                 <option key={job._id} value={job._id}>
                   {job.name} · {job.algorithm} · {job.rowCount} rows ({job._id.slice(-6)})
@@ -40,15 +43,9 @@ export default function ExportOptionsPanel({
               ))}
             </select>
           ) : (
-            <input
-              id="export-job-select"
-              className="export-input"
-              type="text"
-              value={options.jobId}
-              onChange={handleField('jobId')}
-              placeholder="Run a synthesis job first to get a Job ID"
-              required
-            />
+            <select id="export-job-select" className="export-select" disabled>
+              <option>Run synthesis to create an exportable job</option>
+            </select>
           )}
         </div>
 

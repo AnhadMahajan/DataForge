@@ -8,5 +8,11 @@ export function jwtSecret() {
 
 // These identities shipped with public passwords. Existing sessions must also be rejected.
 export function isRetiredDemoUser(user) {
-  return ['admin@dataforge.ai', 'researcher@dataforge.ai'].includes(user?.email?.toLowerCase());
+  return ['admin@dataforge.ai', 'researcher@dataforge.ai'].includes(user?.email?.trim().toLowerCase());
+}
+
+export function validateNewPassword(value) {
+  if (typeof value !== 'string' || value.length < 10 || Buffer.byteLength(value, 'utf8') > 72) {
+    throw Object.assign(new Error('Use at least 10 characters and at most 72 UTF-8 bytes for your password'), { status: 400 });
+  }
 }

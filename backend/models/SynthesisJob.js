@@ -9,6 +9,8 @@ const synthesisJobSchema = new mongoose.Schema(
   {
     columnSchema: [mongoose.Schema.Types.Mixed],
     targetColumn: String,
+    starred: { type: Boolean, default: false },
+    fidelity: { type: mongoose.Schema.Types.Mixed, select:false },
     taskType: String,
     provenance: mongoose.Schema.Types.Mixed,
     name: {
@@ -88,6 +90,7 @@ const synthesisJobSchema = new mongoose.Schema(
 synthesisJobSchema.index({ status: 1, createdAt: -1 });
 synthesisJobSchema.index({ datasetId: 1 });
 synthesisJobSchema.index({ createdBy: 1 });
+synthesisJobSchema.index({ createdBy: 1, createdAt: -1, _id: -1 });
 
 const SynthesisJob = mongoose.model('SynthesisJob', synthesisJobSchema);
 

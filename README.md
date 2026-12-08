@@ -88,7 +88,7 @@ CSV/JSON ingestion normalizes headers and infers numeric, categorical and date c
 Choose the source dataset, explicit classification or continuous regression target, generator (`copula`, `kde`, `smote`, `gaussian_jitter`), row count, holdout repeats (`1..5`), and seed. ADASYN, SMOTE-Tomek, Bayesian networks, and VAEs are not implemented.
 
 ### Stage 3: Experiment
-The server isolates holdout rows before fitting preprocessing or synthesis (stratified splits for classification; deterministic random splits for regression). Both evaluator models are 3-NN (classifier for accuracy/F1/confusion matrix; regressor for $R^2$/RMSE/MAE). Copula/KDE/jitter use TSTR; SMOTE compares real training against real training plus generated minority rows (`AUGMENTED_TRTR`). Provenance records source hash, split indices, parameters, schema and seeds.
+The server isolates holdout rows before fitting preprocessing or synthesis (stratified splits for classification; deterministic random splits for regression) inside a cancellable Node worker thread (`benchmarkWorker.js`). Evaluator arms support 3-NN (`knn`) and depth-4 CART (`decision_tree`, returning gain-share feature importances), with classification (accuracy/F1/confusion matrix) and continuous regression ($R^2$, RMSE, MAE, median/p90 absolute errors). Copula/KDE/jitter use TSTR; SMOTE compares real training against real training plus generated minority rows (`AUGMENTED_TRTR`). Provenance records source hash, split indices, parameters, schema and seeds.
 
 ### Stage 4: Inspect
 Results are exploratory `EXPLORATORY` holdout measurements (`mean ± std` when multi-seed `runs > 1`) paired with per-column KS/Wasserstein/TVD/missing-drift diagnostics. They do not establish statistical significance, causal explanations, privacy guarantees, or an automated deployment recommendation. Grouped/temporal data requires a different splitting protocol.
@@ -163,10 +163,12 @@ DataForge features a **Synthetic Data Studio** landing experience paired with an
 | Route | Component | Primary Function |
 |---|---|---|
 | `/` | [`Studio.jsx`](frontend-react/src/pages/Studio.jsx) | Synthetic Data Studio: [`StudioBookends.jsx`](frontend-react/src/pages/StudioBookends.jsx) distribution study video, 5-chapter Holdout Engine tour (`EngineScene.jsx`), and [`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx) interactive Wasserstein shift console & 3D instrument drawer (`SignatureDisplay` / `SignatureScene`). |
-| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | Drag-and-drop CSV/JSON ingestion (`UploadDropzone`), one-click `Import Sample Churn Dataset` (`POST /api/datasets/sample`), inline target switcher (`PATCH /api/datasets/:id`), catalog search, statistical column profiling with empirical IQR bounds & categorical balance bars (`ColumnProfilerTable`), and 20-row slice previews. |
-| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Generative synthesis studio (`copula`, `kde`, `smote`, `gaussian_jitter`), interactive R3F 3D Real vs. Synthetic manifold inspection (`Manifold3DViewer`), per-column KS/Wasserstein/TVD diagnostics (`privacyGuarantee: false`), classification/regression KNN holdout benchmarks (`1..5` splits), and side-by-side report comparison. |
-| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | Multi-format exporter supporting RFC-4180 CSV (honoring delimiter), Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), job selector dropdown, `CodePreviewModal`, Blob downloads, and owner-scoped `AuditLogTable`. |
-| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | Unified JWT account portal (`LoginForm`, `SignupForm`, `PasswordStrengthMeter`, `ProfileCard` with inline Change Password, `AuthSpecimenStage` 4-specimen 3D stage). Legacy role fields and retired demo logins are disabled. |
+| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | CSV/JSON ingestion, Sample Churn import (`POST /api/datasets/sample`), inline target switcher (`PATCH /api/datasets/:id`), empirical IQR & categorical balance bars (`ColumnProfilerTable`), and 20-row previews. |
+| `/inspection` | [`InspectionPage.jsx`](frontend-react/src/pages/workspace/InspectionPage.jsx) | Column issue diagnostics and baseline-vs-dataset schema diffing (`GET /api/datasets/:id/inspection`). |
+| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Synthesis & preview (`copula`, `kde`, `smote`, `gaussian_jitter`), 3D manifold (`Manifold3DViewer`), `DistributionReview`, per-column fidelity, and `knn`/`decision_tree` holdout benchmarks (`1..5` splits). |
+| `/runs`, `/reports`, `/recipes` | [`RunsPage`](frontend-react/src/pages/workspace/RunsPage.jsx), [`ReportsPage`](frontend-react/src/pages/workspace/ReportsPage.jsx), [`RecipesPage`](frontend-react/src/pages/workspace/RecipesPage.jsx) | Paginated job history with starring, evaluation reports with matched repeat runs, and saved experiment recipes with schema compatibility checks. |
+| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | RFC-4180 CSV, Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), job selector dropdown, `CodePreviewModal`, and owner-scoped `AuditLogTable`. |
+| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | Unified JWT account portal with `<RequireSession />` guard (`Session.jsx`), 10+ char password policy (`passwordPolicy.js`), `sessionVersion` rotation, and Blender specimen stage. |
 
 ---
 
@@ -663,7 +665,7 @@ npm run build
 ```
 
 ### 2. Backend Security, API & Science Tests (`backend/tests/*.test.js`)
-Runs 43 isolated in-memory / mocked HTTP and science tests covering authentication, owner scoping, JWT secret validation, compute budgets, synthesis reproducibility, holdout isolation, regression & multi-seed KNN benchmarks, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
+Runs 50 isolated in-memory / mocked HTTP and science tests covering authentication, sessionVersion rotation, owner scoping, JWT secret validation, compute budgets, synthesis/preview/star, dataset inspection, matched recipes, regression & multi-seed `knn`/`decision_tree` benchmarks, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
 ```bash
 npm test
 # Equivalent aliases: npm run backend:test, node test-suite.js

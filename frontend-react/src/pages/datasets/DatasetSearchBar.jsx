@@ -21,7 +21,8 @@ export default function DatasetSearchBar({
         <input
           type="text"
           className="dataset-search-input"
-          placeholder="Filter datasets by name or source..."
+          aria-label="Search datasets by name"
+          placeholder="Search datasets by name"
           value={searchTerm}
           onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
         />

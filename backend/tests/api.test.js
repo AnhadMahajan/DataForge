@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
+import ExperimentRecipe from '../models/ExperimentRecipe.js';
 import { profileRawData } from '../services/profilingService.js';
 import { normalizeExportPayload, buildCsvString, buildSqlDump } from '../controllers/exportController.js';
 import { reportWithValidity } from '../controllers/evaluationController.js';
@@ -30,6 +31,31 @@ const query = value => ({
   then(resolve, reject) {
     return Promise.resolve(value).then(resolve, reject);
   }
+});
+
+test('dataset inspection compares saved profiles and enforces ownership on both datasets', async t => {
+  const baselineId = 'cccccccccccccccccccccccc';
+  const current = { _id: resourceId, name:'Current', rowCount:10, targetColumn:'score',
+    headers:['score','new'], columns:[{ name:'score', dataType:'numeric', mean:0, nullCount:2, missingPct:20, uniqueCount:1 }] };
+  const original = { _id: baselineId, name:'Original', rowCount:20, headers:['score','old'],
+    columns:[{ name:'score', dataType:'numeric', mean:3, nullCount:0, missingPct:0, uniqueCount:5 }] };
+  t.mock.method(User, 'findById', () => query({ _id:userId }));
+  t.mock.method(Dataset, 'findOne', filter => {
+    assert.equal(filter.createdBy, userId);
+    return query(filter._id === resourceId ? current : filter._id === baselineId ? original : null);
+  });
+  const request = await serve(t);
+  const url = '/api/datasets/' + resourceId + '/inspection';
+  assert.equal((await request(url)).status, 401);
+  const result = await request(url + '?baseline=' + baselineId, 'GET', undefined, true);
+  assert.equal(result.status, 200);
+  const [score, added, removed] = result.body.data.columns;
+  assert.equal(score.meanDelta, -3);
+  assert.equal(score.missingDeltaPoints, 20);
+  assert.ok(score.issues.includes('Missing prediction target'));
+  assert.equal(added.change, 'Added');
+  assert.equal(removed.change, 'Removed');
+  assert.equal((await request(url + '?baseline=dddddddddddddddddddddddd','GET',undefined,true)).status,404);
 });
 async function serve(t) {
   const server = createApp().listen(0, '127.0.0.1');
@@ -223,6 +249,35 @@ test('full benchmark persists matching owned job/report and genuine split proven
   assert.equal(response.body.data.fidelity.privacyGuarantee, false);
 });
 
+test('repeat a benchmark with matched settings, save a recipe and block incompatible reuse', async t => {
+  const reportId='cccccccccccccccccccccccc', recipeId='dddddddddddddddddddddddd';
+  const columns=[{name:'x',dataType:'numeric'},{name:'label',dataType:'categorical'}];
+  let ds={_id:resourceId,headers:['x','label'],columns,dataMatrix:Array.from({length:60},(_,i)=>[i,i%2?'a':'b'])};
+  let reference, latest, recipe;
+  t.mock.method(User,'findById',()=>query({_id:userId}));
+  t.mock.method(Dataset,'findOne',f=>{assert.equal(f.createdBy,userId);return query(ds);});
+  t.mock.method(EvaluationReport,'findOne',f=>{assert.equal(f.createdBy,userId);return query(reference);});
+  t.mock.method(ExperimentRecipe,'findOneAndUpdate',(key,update)=>{
+    assert.equal(key.createdBy,userId);recipe={...key,...update.$setOnInsert,_id:recipeId};return query(recipe);
+  });
+  t.mock.method(ExperimentRecipe,'findOne',f=>{assert.equal(f.createdBy,userId);return query(recipe);});
+  t.mock.method(SynthesisJob,'create',async ()=>({_id:resourceId}));
+  t.mock.method(EvaluationReport,'create',async value=>(latest={...value,_id:reportId}));
+  const request=await serve(t), path='/api/evaluation/tstr';
+  assert.equal((await request(path,'POST',{datasetId:resourceId,targetCol:'label',taskType:'classification',runs:2,seed:13,rowCount:50},true)).status,200);
+  reference=latest;
+  const compared=await request(path,'POST',{referenceReportId:reportId,algorithm:'kde',seed:999},true);
+  assert.equal(compared.status,200,JSON.stringify(compared.body));
+  assert.deepEqual(latest.provenance.seeds,[13,14]);
+  assert.equal(latest.referenceReportId,reportId);
+  assert.equal((await request('/api/evaluation/recipes','POST',{reportId},true)).status,200);
+  const checkPath='/api/evaluation/recipes/'+recipeId+'/check/'+resourceId;
+  assert.deepEqual((await request(checkPath,'GET',undefined,true)).body.data.issues,[]);
+  assert.equal((await request(path,'POST',{datasetId:resourceId,recipeId},true)).status,200);
+  ds={...ds,columns:[columns[1]]};
+  assert.deepEqual((await request(checkPath,'GET',undefined,true)).body.data.issues,['Missing column: x']);
+  assert.equal((await request(path,'POST',{datasetId:resourceId,recipeId},true)).status,422);
+});
 test('database write failures return errors instead of ephemeral success IDs', async t => {
   t.mock.method(User, 'findById', () => query({ _id: userId }));
   t.mock.method(SynthesisJob, 'create', async () => { throw new Error('Isolated write failure'); });
@@ -258,19 +313,38 @@ test('anonymous access does not initiate a database connection', async t => {
   assert.equal(connectionCalls, 0);
 });
 
-test('GET /api/export metadata is public and /api/health reports jwtConfigured cleanly without crashing', async t => {
+test('readiness omits configuration and export metadata requires sign-in', async t => {
   const original = process.env.JWT_SECRET;
   delete process.env.JWT_SECRET;
   t.after(() => { process.env.JWT_SECRET = original; });
   const request = await serve(t);
   const healthRes = await request('/api/health');
-  assert.equal(healthRes.status, 200);
-  assert.equal(healthRes.body.security.jwtConfigured, false);
+  assert.equal(healthRes.status, 503);
+  assert.deepEqual(healthRes.body, {status:'unavailable', database:{status:'disconnected'}});
   const metaRes = await request('/api/export');
-  assert.equal(metaRes.status, 200);
-  assert.deepEqual(metaRes.body.dialects, ['postgresql']);
+  assert.equal(metaRes.status, 401);
   const loginRes = await request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'password' });
   assert.equal(loginRes.status, 500);
+});
+test('stars are owner-scoped and require a boolean', async t => {
+  t.mock.method(User, 'findById', () => query({ _id: userId }));
+  let observed;
+  t.mock.method(SynthesisJob, 'findOneAndUpdate', (filter, change) => {
+    observed = { filter, change };
+    return query({ _id: resourceId, starred: true });
+  });
+  const request = await serve(t);
+  const url = '/api/synthesis/jobs/' + resourceId;
+  assert.equal((await request(url, 'PATCH', { starred: true })).status, 401);
+  assert.equal((await request(url, 'PATCH', { starred: 'false' }, true)).status, 400);
+  assert.equal((await request(url, 'PATCH', { starred: true }, true)).status, 200);
+  assert.deepEqual(observed, { filter: { _id: resourceId, createdBy: userId }, change: { $set: { starred: true } } });
+});
+
+test('rotating the password invalidates previously issued session versions', async t => {
+  t.mock.method(User, 'findById', () => query({ _id: userId, sessionVersion: 1 }));
+  const request = await serve(t);
+  assert.equal((await request('/api/auth/me', 'GET', undefined, true)).status, 401);
 });
 
 test('single unified account model omits role from registration response', async t => {

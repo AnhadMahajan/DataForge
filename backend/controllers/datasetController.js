@@ -362,7 +362,7 @@ export async function getDatasets(req, res, next) {
 
     // dataMatrix is select:false on the schema, so it is never loaded here
     const [datasets, total] = await Promise.all([
-      Dataset.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+        Dataset.find(query).select(req.query.view === 'names' ? 'name createdAt' : '').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
       Dataset.countDocuments(query),
     ]);
 

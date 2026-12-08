@@ -51,29 +51,25 @@ export async function fetchCurrentUser() {
     return null;
   }
 
-  try {
-    const data = await apiRequest('/auth/me', {
-      method: 'GET',
-    });
-    return data?.user || data || null;
-  } catch (error) {
-    // Clear expired or invalid tokens so the UI returns cleanly to login
-    setAuthToken(null);
-    throw error;
-  }
+  const data = await apiRequest('/auth/me');
+  if (!data?.user?._id) throw new Error('The server could not verify this session.');
+  return data.user;
 }
 
 /**
  * Change password for the currently authenticated user.
  */
 export async function changePassword(currentPassword, newPassword) {
-  return apiRequest('/auth/password', {
+  const token = getAuthToken();
+  const data = await apiRequest('/auth/password', {
     method: 'PUT',
     body: JSON.stringify({
       currentPassword,
       newPassword,
     }),
   });
+  if (data.token && token === getAuthToken()) setAuthToken(data.token);
+  return data;
 }
 
 /**

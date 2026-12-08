@@ -10,6 +10,7 @@ export function setAuthToken(token) {
   } else {
     localStorage.removeItem('dataforge_token');
   }
+  window.dispatchEvent(new Event('dataforge:session'));
 }
 
 export async function apiRequest(endpoint, options = {}) {
@@ -36,7 +37,14 @@ export async function apiRequest(endpoint, options = {}) {
       (isJson && (data.message || data.error?.message || (typeof data.error === 'string' ? data.error : null))) ||
       (typeof data === 'string' && data.trim()) ||
       `Request failed (${response.status})`;
-    throw new Error(message);
+    const credentialFailure = endpoint === '/auth/login' || endpoint === '/auth/register'
+      || (endpoint === '/auth/password' && message === 'Current password is incorrect');
+    if (response.status === 401 && !credentialFailure && token && token === getAuthToken()) {
+      setAuthToken(null);
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
 
   return data;

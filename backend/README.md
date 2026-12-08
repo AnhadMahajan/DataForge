@@ -39,9 +39,10 @@ backend/
 ├── models/
 │   ├── AuditLog.js           # Compliance audit logging (IP, User-Agent, action, user)
 │   ├── Dataset.js            # Dataset metadata, column profiles, targetColumn & data matrices
-│   ├── EvaluationReport.js   # Audit metrics, v2 split provenance & KNN benchmark results
-│   ├── SynthesisJob.js       # Synthesis jobs, parameters, seed & previews
-│   └── User.js               # Single unified account schema with bcrypt password hashing
+│   ├── EvaluationReport.js   # Audit metrics, v2 provenance, knn/decision_tree benchmark & referenceReportId
+│   ├── ExperimentRecipe.js   # Reproducible benchmark recipes keyed by (createdBy, sourceReportId)
+│   ├── SynthesisJob.js       # Synthesis jobs, parameters, seed, starred flag, fidelity & previews
+│   └── User.js               # Single unified account schema with bcrypt hashing & sessionVersion
 ├── routes/
 │   ├── authRoutes.js         # /api/auth endpoints
 │   ├── datasetRoutes.js      # /api/datasets endpoints
@@ -50,11 +51,16 @@ backend/
 │   ├── healthRoutes.js       # /api/health telemetry with live Mongo ping
 │   └── synthesisRoutes.js    # /api/synthesis endpoints
 ├── services/
-│   ├── fidelityEngine.js     # KS (tie-safe), Wasserstein, Frobenius & DCR diagnostics
+│   ├── benchmarkCompute.js   # Worker-thread wrapper terminating compute on client disconnect
+│   ├── benchmarkWorker.js    # Node worker executing preview, synthesis, audit, and benchmark
+│   ├── datasetInspection.js  # Column issue diagnostics & baseline-vs-dataset comparison
+│   ├── decisionTree.js       # Deterministic depth-4 CART classifier/regressor with gain share
+│   ├── experimentSettings.js # Saved recipe extraction, schema-drift checks & baseline matching
+│   ├── fidelityEngine.js     # KS (tie-safe), Wasserstein, distribution bins, Frobenius & DCR
 │   ├── inputValidation.js    # Cell/row/byte/work budget & schema validation
 │   ├── profilingService.js   # Statistical column profiling
 │   ├── synthesisEngine.js    # Copula, KDE, SMOTE & Gaussian Jitter engines
-│   └── tstrEngine.js         # KNN exploratory holdout benchmark (classification TSTR/TRTR & regression R²/RMSE/MAE, 1–5 splits)
+│   └── tstrEngine.js         # KNN & decision_tree exploratory benchmark (1–5 splits, regression p90/median)
 ├── tests/
 │   ├── api.test.js           # Isolated HTTP security, auth, ownership & export tests
 │   └── science.test.js       # In-memory synthesis, split isolation & statistical tests

@@ -11,7 +11,7 @@ import authRoutes from './routes/authRoutes.js';
 import datasetRoutes from './routes/datasetRoutes.js';
 import synthesisRoutes from './routes/synthesisRoutes.js';
 import evaluationRoutes from './routes/evaluationRoutes.js';
-import exportRoutes, { getExportMetadata } from './routes/exportRoutes.js';
+import exportRoutes from './routes/exportRoutes.js';
 import { runSynthesis } from './controllers/synthesisController.js';
 import { runFidelityAudit, runTstrBenchmark } from './controllers/evaluationController.js';
 
@@ -20,12 +20,16 @@ export function createApp({
   connect = async () => true
 } = {}) {
   const app = express();
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? (process.env.VERCEL ? 1 : 0));
   if (Number.isInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops);
   app.use(helmet());
   app.use(cors({
     origin: process.env.CORS_ORIGIN?.split(',') ?? '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
   }));
   app.use(rateLimit({
@@ -72,13 +76,14 @@ export function createApp({
     return database(req, res, error => error ? next(error) : protect(req, res, next));
   };
   app.use('/api/health', database, healthRoutes);
-  app.use('/api/auth', rateLimit({
+  app.use(['/api/auth/login','/api/auth/register'], rateLimit({
     windowMs: 60000,
     limit: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { message: 'Too many requests; retry shortly' }
-  }), requireJwtConfig, database, authRoutes);
+  }));
+  app.use('/api/auth', requireJwtConfig, database, authRoutes);
   const computeLimiter = rateLimit({
     windowMs: 60000,
     limit: 15,
@@ -104,11 +109,11 @@ export function createApp({
     next();
   };
   const computePaths = ['/api/synthesis', '/api/evaluation', '/api/synthesize', '/api/audit', '/api/benchmark/tstr'];
-  app.use(computePaths, computeLimiter, authenticatedDatabase, capacity);
+  app.use(computePaths, authenticatedDatabase);
+  app.post(['/api/synthesis/run','/api/synthesis/preview','/api/evaluation/audit','/api/evaluation/tstr','/api/synthesize','/api/audit','/api/benchmark/tstr'], computeLimiter, capacity);
   app.use('/api/datasets', authenticatedDatabase, datasetRoutes);
   app.use('/api/synthesis', synthesisRoutes);
   app.use('/api/evaluation', evaluationRoutes);
-  app.get('/api/export', getExportMetadata);
   app.use('/api/export', authenticatedDatabase, exportRoutes);
   app.post('/api/synthesize', runSynthesis);
   app.post('/api/audit', runFidelityAudit);

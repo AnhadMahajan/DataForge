@@ -29,12 +29,13 @@ const evaluationReportSchema = new mongoose.Schema(
     },
     modelType: {
       type: String,
-      enum: ['knn'],
+      enum: ['knn','decision_tree'],
       default: 'knn',
     },
     fidelity: mongoose.Schema.Types.Mixed,
     tstrBenchmark: mongoose.Schema.Types.Mixed,
     provenance: mongoose.Schema.Types.Mixed,
+    referenceReportId: { type: mongoose.Schema.Types.ObjectId, ref:'EvaluationReport' },
     runs: {
       type: Number,
       default: 1,
@@ -55,6 +56,7 @@ const evaluationReportSchema = new mongoose.Schema(
 );
 
 evaluationReportSchema.index({ createdAt: -1 });
+evaluationReportSchema.index({ createdBy: 1, createdAt: -1, _id: -1 });
 evaluationReportSchema.index({ datasetId: 1 });
 evaluationReportSchema.index({ 'tstrBenchmark.verdict': 1 });
 

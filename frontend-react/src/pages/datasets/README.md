@@ -6,9 +6,8 @@ Obsidian HUD dataset ingestion, automated schema profiling, quality distribution
 
 | File | Responsibility |
 | --- | --- |
-| `DatasetsPage.jsx` | Top-level module orchestrator. Integrates `UploadDropzone`, `DatasetSearchBar`, `DatasetCatalogList`, `ColumnProfilerTable`, and `PreviewRowsTable`. Manages ingestion, active inspection, search filtering, deletion, and graceful fallback to benchmark datasets when offline or unauthenticated. |
+| `DatasetsPage.jsx` | Top-level module orchestrator. Integrates `UploadDropzone`, `DatasetSearchBar`, `DatasetCatalogList`, `ColumnProfilerTable`, and `PreviewRowsTable`. Manages ingestion, active inspection, search filtering, deletion, and retryable errors when the catalog is unavailable. |
 | `datasetService.js` | API client service helpers (`listDatasets`, `getDatasetById`, `uploadDataset`, `deleteDataset`) built on top of `apiRequest` from `../../api/client.js`. Handles `FormData` payload creation and query parameter serialization. |
-| `mockDatasets.js` | Built-in fallback benchmark metadata (`FALLBACK_BENCHMARK_DATASET` for Customer Churn Benchmark with 280 rows and 6 features, plus Credit Default Risk Baseline) ensuring full evaluation and interactivity even without an active backend or unauthenticated session. |
 | `UploadDropzone.jsx` | Drag-and-drop file ingestion zone supporting `.csv` (RFC 4180 standard) and `.json` tabular files. Features drag state visual cues, file size calculation and display, custom dataset name input, optional target column selection, and error/success banners. |
 | `DatasetSearchBar.jsx` | Real-time filter and search control with debounced/instant name filtering, clear query button, index count telemetry, and catalog reload button with spin animation. |
 | `DatasetCatalogList.jsx` | Responsive catalog grid rendering dataset cards with name, row count and feature count badges, filename and file size, target column badge, date stamp, 1-click "Inspect" trigger, and two-step confirmation "Delete" action. |

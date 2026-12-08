@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import './datasets.css';
 import UploadDropzone from './UploadDropzone';
@@ -6,7 +6,6 @@ import DatasetSearchBar from './DatasetSearchBar';
 import DatasetCatalogList from './DatasetCatalogList';
 import ColumnProfilerTable from './ColumnProfilerTable';
 import PreviewRowsTable from './PreviewRowsTable';
-import { getAuthToken } from '../../api/client';
 import {
   listDatasets,
   getDatasetById,
@@ -15,94 +14,84 @@ import {
   updateDatasetTarget,
   deleteDataset,
 } from './datasetService';
-import {
-  FALLBACK_BENCHMARK_DATASET,
-  MOCK_DATASETS,
-} from './mockDatasets';
-import { Database, Sparkles, AlertCircle, Info, CheckCircle2, Loader2 } from 'lucide-react';
+import { Sparkles, Loader2 } from 'lucide-react';
 
 export default function DatasetsPage() {
   const [datasets, setDatasets] = useState([]);
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
+  const [total, setTotal] = useState(null);
+  const [inspectionError, setInspectionError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState(null);
   const [uploadSuccess, setUploadSuccess] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [isFallbackMode, setIsFallbackMode] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const latestCatalogRequest = useRef(0);
   const [isImportingSample, setIsImportingSample] = useState(false);
   const [isUpdatingTarget, setIsUpdatingTarget] = useState(false);
-  const isAuthenticated = Boolean(getAuthToken());
-
-  // Load datasets from backend or fallback benchmarks
-  const loadDatasets = useCallback(async (query = '') => {
+  const loadDatasets = useCallback(async (query = '', requestedPage = 1) => {
+    const request = ++latestCatalogRequest.current;
+    setCatalogError('');
     setIsLoading(true);
-    if (!getAuthToken()) {
-      setIsFallbackMode(true);
-      const filtered = query
-        ? MOCK_DATASETS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase()))
-        : MOCK_DATASETS;
-      setDatasets(filtered);
-      setSelectedDataset((prev) => prev || FALLBACK_BENCHMARK_DATASET);
-      setIsLoading(false);
-      return;
-    }
-
     try {
-      const res = await listDatasets(1, 50, query);
-      const items = res?.data || [];
+      const res = await listDatasets(requestedPage, 25, query);
+      if (request !== latestCatalogRequest.current) return;
+      const items = res.data;
 
+      const lastPage = Math.max(1, res.pages);
+      setTotal(res.total);
+      setPageCount(lastPage);
+      if (requestedPage > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setDatasets(items);
-      setIsFallbackMode(false);
       if (items.length > 0) {
         setSelectedDataset((prev) => {
           if (!prev) return items[0];
           const exists = items.find((d) => d._id === prev._id);
-          return exists || items[0];
+          return exists ? { ...prev, ...exists } : items[0];
         });
       } else {
         setSelectedDataset(null);
       }
     } catch (err) {
-      console.warn('Dataset API unavailable or session expired:', err.message);
-      setIsFallbackMode(true);
-      const filtered = query
-        ? MOCK_DATASETS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase()))
-        : MOCK_DATASETS;
-      setDatasets(filtered);
-      setSelectedDataset((prev) => prev || FALLBACK_BENCHMARK_DATASET);
+      if (request !== latestCatalogRequest.current) return;
+      setTotal(null);
+      setDatasets([]);
+      setSelectedDataset(null);
+      setCatalogError(err.message || 'Could not load the dataset catalog.');
     } finally {
-      setIsLoading(false);
+      if (request === latestCatalogRequest.current) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadDatasets(searchTerm);
-  }, [loadDatasets, searchTerm]);
+    const timer = setTimeout(() => loadDatasets(searchTerm, page), searchTerm ? 220 : 0);
+    return () => {
+      clearTimeout(timer);
+      latestCatalogRequest.current++;
+    };
+  }, [loadDatasets, searchTerm, page]);
 
-  // Handle dataset inspection
-  const handleSelectDataset = useCallback(async (dataset) => {
-    if (!dataset) return;
-
-    // If it's a fallback or already has full preview & columns
-    if (dataset._id?.startsWith('benchmark-') || (dataset.columns?.length && dataset.preview?.length)) {
-      setSelectedDataset(dataset);
-      return;
+  const selectedId = selectedDataset?._id;
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setInspectionError('');
+    if (selectedId) {
+      getDatasetById(selectedId, 20, 0)
+        .then(({data}) => {
+          if (active) setSelectedDataset(current => current?._id === selectedId ? { ...current, preview: data.preview, previewMeta: data.previewMeta } : current);
+        })
+        .catch(error => { if (active) setInspectionError(error.message); });
     }
-
-    try {
-      const res = await getDatasetById(dataset._id, 20, 0);
-      if (res?.data) {
-        setSelectedDataset(res.data);
-      } else {
-        setSelectedDataset(dataset);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch full dataset preview slice, using metadata:', err.message);
-      setSelectedDataset(dataset);
-    }
-  }, []);
+    return () => { active = false; };
+  }, [selectedId, previewAttempt]);
 
   // Handle file ingestion
   const handleUpload = async ({ file, name, targetColumn }) => {
@@ -116,6 +105,8 @@ export default function DatasetsPage() {
 
       setUploadSuccess(`"${created?.name || file.name}" was successfully ingested and profiled!`);
       // Reload catalog and auto-inspect newly uploaded dataset
+      setPage(1);
+      setSearchTerm('');
       await loadDatasets();
       if (created) {
         setSelectedDataset(created);
@@ -137,6 +128,8 @@ export default function DatasetsPage() {
       const res = await importSampleDataset();
       const created = res?.data;
       setUploadSuccess(`Imported "${created?.name || 'Customer Churn Benchmark'}" into your workspace.`);
+      setPage(1);
+      setSearchTerm('');
       await loadDatasets();
       if (created) {
         setSelectedDataset(created);
@@ -154,21 +147,8 @@ export default function DatasetsPage() {
     setDeletingId(id);
 
     try {
-      if (id.startsWith('benchmark-')) {
-        // Local removal for mock datasets
-        setDatasets((prev) => prev.filter((d) => d._id !== id));
-        if (selectedDataset?._id === id) {
-          const remaining = datasets.filter((d) => d._id !== id);
-          setSelectedDataset(remaining[0] || null);
-        }
-      } else {
-        await deleteDataset(id);
-        setDatasets((prev) => prev.filter((d) => d._id !== id));
-        if (selectedDataset?._id === id) {
-          const remaining = datasets.filter((d) => d._id !== id);
-          setSelectedDataset(remaining[0] || null);
-        }
-      }
+      await deleteDataset(id);
+      await loadDatasets(searchTerm, page);
     } catch (err) {
       console.error('Failed to delete dataset:', err);
       alert(`Deletion error: ${err.message}`);
@@ -178,7 +158,7 @@ export default function DatasetsPage() {
   };
 
   const handleTargetChange = async (nextTarget) => {
-    if (!selectedDataset?._id || String(selectedDataset._id).startsWith('benchmark-')) return;
+    if (!selectedDataset?._id) return;
     setIsUpdatingTarget(true);
     setUploadError(null);
     setUploadSuccess(null);
@@ -216,23 +196,8 @@ export default function DatasetsPage() {
             </p>
           </div>
 
-          {isFallbackMode && (
-            <div className="telemetry-pill">
-              <span className="telemetry-dot offline" />
-              <span>{isAuthenticated ? 'Offline Fallback Preview' : 'Sign in to manage personal datasets'}</span>
-            </div>
-          )}
         </div>
       </div>
-
-      {!isAuthenticated && (
-        <div className="dataset-auth-banner">
-          <Info size={16} />
-          <span>
-            Showing offline sample metadata. <Link to="/auth">Sign in or create an account</Link> to upload files, import sample datasets, and run benchmarks.
-          </span>
-        </div>
-      )}
 
       <div className="library-intake"><section className="intake-upload"><h2>Import a table</h2>
       <UploadDropzone
@@ -245,10 +210,10 @@ export default function DatasetsPage() {
       </section><section className="intake-catalog">
       <DatasetSearchBar
         searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
-        onRefresh={() => loadDatasets(searchTerm)}
+        onSearchChange={query => { setSearchTerm(query); setPage(1); }}
+        onRefresh={() => loadDatasets(searchTerm, page)}
         isLoading={isLoading}
-        totalCount={datasets.length}
+        totalCount={total}
       />
 
       {/* 3. Dataset Catalog Cards Grid */}
@@ -257,8 +222,7 @@ export default function DatasetsPage() {
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             Available Datasets
           </h2>
-          {isAuthenticated && (
-            <button
+          <button
               type="button"
               className="btn-refresh"
               onClick={handleImportSample}
@@ -266,21 +230,32 @@ export default function DatasetsPage() {
             >
               {isImportingSample ? <Loader2 size={14} className="spinner" style={{ animation: 'spin 1s linear infinite' }} /> : <Sparkles size={14} />}
               <span>{isImportingSample ? 'Importing...' : 'Import Sample Churn Dataset'}</span>
-            </button>
-          )}
+          </button>
         </div>
 
-        <DatasetCatalogList
+        {catalogError ? <div role="alert" className="dataset-state-card">
+          <p>{catalogError}</p>
+          <button type="button" onClick={() => loadDatasets(searchTerm, page)}>Retry catalog</button>
+        </div> : <DatasetCatalogList
           datasets={datasets}
           selectedDatasetId={selectedDataset?._id}
-          onSelectDataset={handleSelectDataset}
+          onSelectDataset={dataset => setSelectedDataset(current => current?._id === dataset._id ? current : dataset)}
           onDeleteDataset={handleDeleteDataset}
           isLoading={isLoading}
           deletingId={deletingId}
-        />
+        />}
+        {!catalogError && pageCount > 1 && <nav aria-label="Dataset catalog pages" className="dataset-search-controls">
+          <button type="button" className="btn-hud-secondary" disabled={isLoading || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page} of {pageCount}</span>
+          <button type="button" className="btn-hud-secondary" disabled={isLoading || page === pageCount} onClick={() => setPage(page + 1)}>Next</button>
+        </nav>}
       </div>
 
       </section></div>
+      {selectedDataset && <div className="ledger-tools">
+        <Link className="btn-refresh" to={'/inspection?datasetId=' + encodeURIComponent(selectedDataset._id)}>Inspect quality and compare versions</Link>
+        <Link className="btn-refresh" to={'/synthesizer?datasetId=' + encodeURIComponent(selectedDataset._id)}>Use this dataset in the lab</Link>
+      </div>}
       {selectedDataset && (
         <ColumnProfilerTable
           columns={selectedDataset.columns || []}
@@ -288,13 +263,17 @@ export default function DatasetsPage() {
           rowCount={selectedDataset.rowCount}
           headers={selectedDataset.headers || selectedDataset.columns?.map((c) => c.name) || []}
           targetColumn={selectedDataset.targetColumn || ''}
-          onTargetChange={isAuthenticated && !String(selectedDataset._id || '').startsWith('benchmark-') ? handleTargetChange : null}
+          onTargetChange={handleTargetChange}
           isUpdatingTarget={isUpdatingTarget}
         />
       )}
 
       {/* 5. 20-Row Matrix Preview Table */}
-      {selectedDataset && (
+      {selectedDataset && inspectionError && <div role="alert" className="dataset-state-card">
+        <p>Could not load preview rows. {inspectionError}</p>
+        <button type="button" onClick={() => setPreviewAttempt(previous => previous + 1)}>Retry preview</button>
+      </div>}
+      {selectedDataset && !inspectionError && (
         <PreviewRowsTable
           headers={selectedDataset.headers || selectedDataset.columns?.map((c) => c.name) || []}
           preview={selectedDataset.preview || []}

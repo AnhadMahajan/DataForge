@@ -1,11 +1,13 @@
+import ExperimentRecipe from '../models/ExperimentRecipe.js';
+import { settingsFromReport, schemaIssues, checkMatch } from '../services/experimentSettings.js';
 import AuditLog from '../models/AuditLog.js';
 import Dataset from '../models/Dataset.js';
 import SynthesisJob from '../models/SynthesisJob.js';
 import EvaluationReport from '../models/EvaluationReport.js';
 import { auditDatasetFidelity } from '../services/fidelityEngine.js';
-import { executeTstrBenchmark } from '../services/tstrEngine.js';
+import { computeBenchmark } from '../services/benchmarkCompute.js';
 import { ownedId, ownedResource, ownerFilter } from '../utils/ownedResource.js';
-import { inputError } from '../services/inputValidation.js';
+import { inputError, integer } from '../services/inputValidation.js';
 export async function resolveEvaluationInputs(body, user) {
   let {
     headers,
@@ -54,42 +56,53 @@ export async function runFidelityAudit(req, res, next) {
 }
 export async function runTstrBenchmark(req, res, next) {
   try {
-    if (req.body.synthesisJobId || req.body.syntheticJobId || req.body.syntheticData !== undefined) throw inputError('Benchmark generates a new job from a held-out split; existing synthetic jobs cannot be benchmarked');
+    let settings = req.body;
+    let reference, recipe;
+    if (settings.referenceReportId && settings.recipeId) throw inputError('Choose either a reference report or a recipe');
+    if (settings.referenceReportId) {
+      reference = await ownedResource(EvaluationReport, settings.referenceReportId, req.user);
+      const original = settingsFromReport(reference);
+      if (!['kde','copula','gaussian_jitter','smote'].includes(settings.algorithm) || settings.algorithm === original.algorithm)
+        throw inputError('Choose a different supported generator');
+      settings = { ...original, algorithm:settings.algorithm, params:{}, datasetId:reference.datasetId,
+        title:(original.algorithm + ' vs ' + settings.algorithm + ' · ' + reference.title).slice(0,100) };
+    } else if (settings.recipeId) {
+      recipe = await ownedResource(ExperimentRecipe,settings.recipeId,req.user);
+      if (!settings.datasetId) throw inputError('Select a dataset for the recipe');
+      settings = { ...recipe.settings, datasetId:settings.datasetId, title:recipe.name.slice(0,100) };
+    }
+    if (settings.synthesisJobId || settings.syntheticJobId || settings.syntheticData !== undefined) throw inputError('Benchmark generates a new job from a held-out split; existing synthetic jobs cannot be benchmarked');
     let {
       headers,
       realData
-    } = req.body;
-    if (req.body.datasetId) {
-      const ds = await ownedResource(Dataset, req.body.datasetId, req.user, '+dataMatrix');
+    } = settings;
+    if (settings.datasetId) {
+      const ds = await ownedResource(Dataset, settings.datasetId, req.user, '+dataMatrix');
+      if (recipe) {
+        const issues = schemaIssues(recipe.columns,ds.columns);
+        if (issues.length) throw inputError(issues.join('; '),422);
+      }
       headers = ds.headers;
       realData = ds.dataMatrix;
     }
     // Infer transformations and schema from the training partition, never dataset-wide profiles.
-    const {
-      generated,
-      trainRows,
-      ...tstr
-    } = await executeTstrBenchmark({
-      ...req.body,
+    const { generated, fidelity, tstr } = await computeBenchmark({
+      ...settings,
       headers,
-      realData
-    });
-    const fidelity = await auditDatasetFidelity({
-      headers,
-      realData: trainRows,
-      syntheticData: generated.syntheticData,
-      schema: generated.schema
-    });
+      realData,
+      schema: undefined
+    }, res);
+    if (reference) checkMatch(reference,tstr);
     const job = await SynthesisJob.create({
-      name: req.body.title ?? 'Holdout synthesis',
-      datasetId: req.body.datasetId,
+      name: settings.title ?? 'Holdout synthesis',
+      datasetId: settings.datasetId,
       algorithm: generated.algorithm,
       headers,
       rowCount: generated.rowCount,
-      params: req.body.params ?? {},
+      params: settings.params ?? {},
       seed: generated.seed,
       columnSchema: generated.schema,
-      targetColumn: req.body.targetCol,
+      targetColumn: settings.targetCol,
       taskType: tstr.taskType,
       provenance: tstr.provenance,
       status: 'completed',
@@ -100,11 +113,12 @@ export async function runTstrBenchmark(req, res, next) {
     let report;
     try {
       report = await EvaluationReport.create({
-        title: req.body.title ?? 'Exploratory holdout benchmark',
-        datasetId: req.body.datasetId,
+        title: settings.title ?? 'Exploratory holdout benchmark',
+        datasetId: settings.datasetId,
         synthesisJobId: job._id,
-        targetColumn: req.body.targetCol,
-        modelType: 'knn',
+        referenceReportId: reference?._id,
+        targetColumn: settings.targetCol,
+        modelType: tstr.modelType,
         fidelity,
         tstrBenchmark: tstr,
         runs: tstr.runs,
@@ -122,6 +136,7 @@ export async function runTstrBenchmark(req, res, next) {
       resourceId: String(report._id),
       details: { jobId: String(job._id), algorithm: generated.algorithm, benchmarkMode: tstr.benchmarkMode }
     });
+    if (reference || recipe) return res.json({success:true,data:{reportId:report._id,jobId:job._id}});
     res.json({
       success: true,
       data: {
@@ -148,12 +163,16 @@ export function reportWithValidity(report) {
 }
 export async function getEvaluationReports(req, res, next) {
   try {
-    const reports = await EvaluationReport.find(ownerFilter(req.user)).sort({
-      createdAt: -1
-    }).limit(50);
+    const page = integer(Number(req.query.page ?? 1), 'page', 1, 1000000);
+    const limit = integer(Number(req.query.limit ?? 50), 'limit', 1, 100);
+    const filter = ownerFilter(req.user);
+    const query = EvaluationReport.find(filter).sort({ createdAt: -1, _id: -1 });
+    if (req.query.view === 'summary') query.select('title datasetId synthesisJobId targetColumn modelType createdAt runs trainTestSplit provenance.version tstrBenchmark.taskType tstrBenchmark.summaryStats.metric tstrBenchmark.summaryStats.baselineMean tstrBenchmark.summaryStats.syntheticMean');
+    const [reports,total] = await Promise.all([query.skip((page-1)*limit).limit(limit).lean(), EvaluationReport.countDocuments(filter)]);
     res.json({
       success: true,
       count: reports.length,
+      page, total, pages: Math.ceil(total / limit),
       data: reports.map(reportWithValidity)
     });
   } catch (error) {

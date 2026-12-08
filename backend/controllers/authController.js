@@ -1,4 +1,4 @@
-import { isRetiredDemoUser } from '../config/security.js';
+import { isRetiredDemoUser, validateNewPassword } from '../config/security.js';
 /**
  * DataForge — Authentication Controller
  * Architecture: MVC Controller Layer
@@ -39,7 +39,8 @@ export async function registerUser(req, res, next) {
     }
 
     // Check if user already exists
-    const userExists = await User.findOne({ email: email.toLowerCase() });
+    validateNewPassword(password);
+    const userExists = await User.findOne({ email: email.toLowerCase().trim() });
     if (userExists) {
       res.status(400);
       throw new Error('User already exists with this email address');
@@ -94,7 +95,7 @@ export async function loginUser(req, res, next) {
 
     // Verify credentials with bcrypt matchPassword method
     if (user && !isRetiredDemoUser(user) && (await user.matchPassword(password))) {
-      const token = generateToken(user._id);
+      const token = generateToken(user._id, user.sessionVersion);
 
       await AuditLog.record({
         req,
@@ -151,15 +152,12 @@ export async function updatePassword(req, res, next) {
     const oldPass = currentPassword || oldPassword;
     const newPass = newPassword || password;
 
-    if (!oldPass || !newPass) {
+    if (typeof oldPass !== 'string' || !oldPass || !newPass) {
       res.status(400);
       throw new Error('Please provide both current password and new password');
     }
 
-    if (newPass.length < 6) {
-      res.status(400);
-      throw new Error('New password must be at least 6 characters long');
-    }
+    validateNewPassword(newPass);
 
     // Get user from database with password field
     const user = await User.findById(req.user._id);
@@ -171,17 +169,19 @@ export async function updatePassword(req, res, next) {
     // Validate current password
     const isMatch = await user.matchPassword(oldPass);
     if (!isMatch) {
-      res.status(401);
+      res.status(400);
       throw new Error('Current password is incorrect');
     }
 
     // Set new password (pre-save middleware handles hashing)
     user.password = newPass;
+    user.sessionVersion = (user.sessionVersion ?? 0) + 1;
     await user.save();
 
     res.status(200).json({
       success: true,
       message: 'Password updated successfully',
+      token: generateToken(user._id, user.sessionVersion),
     });
   } catch (error) {
     next(error);

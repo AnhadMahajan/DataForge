@@ -1,9 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fitDecisionTree } from '../services/decisionTree.js';
 import { executeSynthesis, normalInverseCdf, normalScores } from '../services/synthesisEngine.js';
 import { auditDatasetFidelity, computeTwoSampleKS, computeWasserstein1D } from '../services/fidelityEngine.js';
-import { executeTstrBenchmark, stratifiedSplit, fitPreprocessor, evaluatePredictions } from '../services/tstrEngine.js';
+import { executeTstrBenchmark, stratifiedSplit, fitPreprocessor, evaluatePredictions, evaluateRegressionPredictions } from '../services/tstrEngine.js';
 const headers = ['value', 'color', 'label'];
+test('regression error percentiles interpolate sorted absolute errors on the holdout', () => {
+  const metrics=evaluateRegressionPredictions([0,0,0,0],[10,-1,0,-3]);
+  assert.equal(metrics.medianAbsoluteError,2);
+  assert.ok(Math.abs(metrics.p90AbsoluteError-7.9)<1e-10);
+});
+test('tree classification groups encoded importances by source column and excludes the outcome', async () => {
+  const result = await executeTstrBenchmark({
+    modelType:'decision_tree', headers:['constant','color','target'],
+    realData:Array.from({length:80}, (_,i) => [1,i%2 ? 'red' : 'blue', i%2 ? 'yes' : 'no']),
+    targetCol:'target', taskType:'classification', seed:21, rowCount:80
+  });
+  assert.equal(result.baselineAccuracy, 1);
+  assert.deepEqual(result.provenance.firstSplitImportance.baseline, [{column:'color',share:1},{column:'constant',share:0}]);
+  assert.equal(result.provenance.modelType,'decision_tree');
+});
+
+test('regression tree learns distinct leaf means and handles a constant target', () => {
+  const x = [[0],[0],[1],[1],[2],[2]];
+  const model = fitDecisionTree(x,[2,4,10,10,20,20],false);
+  assert.deepEqual(model.predict([[0],[1],[2]]),[3,10,20]);
+  const constant = fitDecisionTree(x,Array(6).fill(5),false);
+  assert.deepEqual(constant.gainByFeature,[0]);
+  assert.deepEqual(constant.predict([[42]]),[5]);
+});
 const realData = Array.from({
   length: 80
 }, (_, i) => [i % 2 ? 100 + i : i, i % 2 ? 'red' : 'blue', i % 2]);
