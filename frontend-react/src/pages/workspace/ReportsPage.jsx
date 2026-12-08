@@ -1,3 +1,4 @@
+import { DeskHeader } from '../../components/DeskInstrument';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { triggerBlobDownload } from '../exports/downloadHelper';
@@ -92,9 +93,11 @@ export default function ReportsPage() {
   const compareId = search.get('compareId') !== id ? search.get('compareId') : null;
   const request = useWorkspaceRequest('/evaluation/reports?view=summary&limit=' + PAGE_SIZE + '&page=' + page);
   const reports = request.data?.data ?? [];
-  return <section className="work-ledger">
-    <header><h1>Benchmark reports</h1><p>Inspect the predictions from each training arm, check the holdout behind a result, and compare saved evaluations.</p></header>
-    <div className="ledger-heading"><h2>Saved evaluations</h2><Link to="/recipes">Experiment recipes ↗</Link><Link to="/synthesizer?mode=benchmark">Run a benchmark ↗</Link></div>
+  return <section className="work-ledger desk-page">
+    <DeskHeader instrument="comparator" title="Benchmark reports" description="Compare the real and synthetic training results against the same holdout." />
+    <div className={id ? 'ledger-spread with-detail' : 'ledger-spread'}>
+      <div className="ledger-index">
+      <div className="ledger-heading"><h2>Saved evaluations</h2><Link to="/recipes">Experiment recipes ↗</Link><Link to="/synthesizer?mode=benchmark">Run a benchmark ↗</Link></div>
     <RequestStatus request={request} label="reports"/>
     {request.data && (reports.length ? <div className="ledger-scroll"><table>
       <thead><tr>{['Report','Target','Created','Compare'].map(k => <th scope="col" key={k}>{k}</th>)}</tr></thead>
@@ -105,6 +108,8 @@ export default function ReportsPage() {
           : <span>{r._id === id ? 'Selected' : '—'}</span>}</td></tr>)}</tbody>
     </table></div> : <p className="ledger-notice">Run a holdout benchmark in the synthesis lab to save your first report.</p>)}
     <Pager page={page} pages={request.data?.pages ?? 0} setPage={setPage}/>
+      </div>
     {id && <ReportReader id={id} compareId={compareId} onClose={() => setSearch({})} onRemove={() => setSearch({reportId:id})}/>}
+    </div>
   </section>;
 }

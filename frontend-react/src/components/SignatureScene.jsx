@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei';
 import { MathUtils, PMREMGenerator } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-function Reflections() {
+export function Reflections() {
   const { gl, scene: stage } = useThree();
   useEffect(() => {
     const room = new RoomEnvironment();

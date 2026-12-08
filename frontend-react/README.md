@@ -20,9 +20,9 @@ Routing is configured in [`src/App.jsx`](src/App.jsx) inside [`src/components/La
 
 ## Key Directories
 
-- `public/engine/`, `public/instruments/`, `public/specimens/`: Blender-authored `.glb`, `.webp`, `.mp4`, and `.svg` assets
-- `tools/`: Blender Python scripts (`build-holdout-engine.py`, `build-loom.py`, `build-signature.py`, `build-specimens.py`, `build-workbench.py`, `render-cohorts.py`, `render-distribution-film.py`)
-- `src/components/`: `Layout.jsx`, `AuthSpecimenStage.jsx`, `EngineScene.jsx`, `SignatureDisplay.jsx`, `SignatureScene.jsx`, `SpecimenViewer.jsx`, `ui/WebGLErrorBoundary.jsx`
+- `public/engine/`, `public/instruments/`, `public/specimens/`: Blender-authored `.glb`, `.webp`, `.mp4`, and `.svg` assets (including `desk-{atlas,chronograph,comparator,feed,spindle,vault}.{glb,webp}` workspace instruments and `access.{glb,webp}`)
+- `tools/`: Blender Python scripts (`build-holdout-engine.py`, `build-loom.py`, `build-signature.py`, `build-specimens.py`, `build-workbench.py`, `build-access.py`, `build-workspace-instruments.py`, `render-cohorts.py`, `render-distribution-film.py`)
+- `src/components/`: `Layout.jsx`, `DeskInstrument.jsx`, `DeskScene.jsx`, `AuthSpecimenStage.jsx`, `EngineScene.jsx`, `SignatureDisplay.jsx`, `SignatureScene.jsx`, `SpecimenViewer.jsx`, `ui/WebGLErrorBoundary.jsx`
 - `src/api/client.js`: Fetch client, `localStorage` JWT management (`dataforge_token`), and `API_BASE` (`import.meta.env.VITE_API_URL || '/api'`)
 
 ## Development & Build

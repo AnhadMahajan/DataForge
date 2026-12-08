@@ -1,3 +1,4 @@
+import { DeskHeader } from '../../components/DeskInstrument';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import './datasets.css';
@@ -183,22 +184,9 @@ export default function DatasetsPage() {
   };
 
   return (
-    <div className="datasets-page">
+    <div className="datasets-page desk-page">
       {/* Header Banner */}
-      <div className="datasets-header">
-        <span className="datasets-eyebrow">Datasets</span>
-        <div className="datasets-title-row">
-          <div>
-            <h1 className="datasets-title">Dataset library</h1>
-            <p className="datasets-subtitle">
-              Ingest raw CSV or JSON data, run automated schema profiling, inspect distributions,
-              and preview tabular matrices before synthesis.
-            </p>
-          </div>
-
-        </div>
-      </div>
-
+      <DeskHeader instrument="atlas" title="Dataset library" description="Import a table, inspect its columns, and choose a source for your next synthesis run." />
       <div className="library-intake"><section className="intake-upload"><h2>Import a table</h2>
       <UploadDropzone
         onUpload={handleUpload}

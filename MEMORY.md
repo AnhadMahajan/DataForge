@@ -40,4 +40,5 @@
 4. **Express.js & MongoDB MVC Architecture (`backend/` + `api/index.js`)**:
    - **App & Security (`backend/app.js`, `backend/config/security.js`, `backend/utils/ownedResource.js`)**: Side-effect-free `createApp()`, strict `JWT_SECRET` ($\ge 32$ chars, no defaults), global/auth/compute rate limiters, 2-request compute concurrency cap, and strict owner-scoped access across all routes.
    - **MVC File Hierarchy**: `config/`, `models/`, `controllers/`, `routes/`, `middlewares/`, `services/`, `utils/`, `tests/` (`50/50` passing via `npm test`).
-   - **Verification**: `npm test` (`50/50` passing) and `cd frontend-react && npm run build` (`2,224` modules, chunk-split with zero warnings) verified on 2026-12-08. See `docs/review-fixes.md`.
+   - **Workspace 3D Desk Instruments (`components/DeskInstrument.jsx`, `DeskScene.jsx`, `tools/build-workspace-instruments.py`):** Embeds pointer-tracked, pauseable orthographic R3F GLTF headers (`desk-atlas`, `desk-spindle`, `desk-chronograph`, `desk-comparator`, `desk-feed`, `desk-vault` `.glb`/`.webp`) with `WebGLErrorBoundary` fallback across `/datasets`, `/synthesizer`, `/runs`, `/reports`, `/exports`, and `/auth`.
+   - **Verification**: `npm test` (`50/50` passing) and `cd frontend-react && npm run build` (`2,227` modules, chunk-split with zero warnings) verified on 2026-12-08. See `docs/review-fixes.md`.

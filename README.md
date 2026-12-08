@@ -704,11 +704,11 @@ DataForge/
 ├── frontend-react/                  # Vite 5 + React 18 SPA & Synthetic Data Studio (Port 5173)
 │   ├── public/
 │   │   ├── engine/                  # Holdout engine GLB, chapter WebPs & distribution-study.mp4
-│   │   ├── instruments/             # Workbench instrument GLBs & WebPs (profile, generate, export)
+│   │   ├── instruments/             # Workbench & Desk instrument GLBs & WebPs (desk-*, access, profile, generate, export)
 │   │   └── specimens/               # Specimen GLBs & SVGs (distribution, holdout, matrix)
 │   ├── src/
 │   │   ├── api/client.js            # Fetch wrapper, JWT storage & /api routing
-│   │   ├── components/              # Layout, AuthSpecimenStage, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, ui/WebGLErrorBoundary
+│   │   ├── components/              # Layout, DeskInstrument, DeskScene, AuthSpecimenStage, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, ui/WebGLErrorBoundary
 │   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, exports/, auth/
 │   │   ├── App.jsx                  # React Router routes (/, /auth, /datasets, /synthesizer, /exports)
 │   │   ├── studio.css               # Studio design system & layout styles

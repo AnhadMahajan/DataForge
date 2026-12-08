@@ -1,3 +1,4 @@
+import { DeskHeader } from '../../components/DeskInstrument';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import DistributionReview from '../synthesizer/DistributionReview';
@@ -48,9 +49,11 @@ export default function RunsPage() {
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
-  return <section className="work-ledger">
-    <header><h1>Run history</h1><p>Reopen generated rows, star runs you want to keep in view, and send a completed run to the export desk.</p></header>
-    <div className="ledger-heading"><div role="group" aria-label="Filter runs">
+  return <section className="work-ledger desk-page">
+    <DeskHeader instrument="chronograph" title="Run history" description="Reopen generated rows, star a run, or send a completed batch to the export desk." />
+    <div className={selected ? 'ledger-spread with-detail' : 'ledger-spread'}>
+      <div className="ledger-index">
+      <div className="ledger-heading"><div role="group" aria-label="Filter runs">
       {[['All runs',false],['Starred',true]].map(([label,value]) => <button key={label} disabled={saving} aria-pressed={starred === value}
         onClick={() => { setStarred(value); setPage(1); }}>{label}</button>)}</div>
       <Link to="/synthesizer">New run ↗</Link>
@@ -63,6 +66,8 @@ export default function RunsPage() {
         <td>{job.algorithm}</td><td>{number(job.rowCount)}</td><td>{date(job.createdAt)}</td><td>{job.status}</td><td><button disabled={saving} aria-pressed={Boolean(job.starred)} aria-label={'Star ' + job.name} onClick={() => toggle(job)}><Star size={16} fill={job.starred ? 'currentColor' : 'none'}/></button></td></tr>)}</tbody>
     </table></div> : <p className="ledger-notice">{starred ? 'Star a run in All runs to find it here.' : 'Your first saved synthesis run will appear here.'}</p>)}
     <Pager page={page} pages={request.data?.pages ?? 0} setPage={setPage}/>
+      </div>
     {selected && <JobPreview id={selected} onClose={() => setSearch({})}/>}
+    </div>
   </section>;
 }

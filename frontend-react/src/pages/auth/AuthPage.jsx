@@ -1,3 +1,4 @@
+import DeskInstrument from '../../components/DeskInstrument';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSession, SessionStatus } from './Session';
@@ -26,9 +27,7 @@ export default function AuthPage() {
   const enter = () => navigate(returnDestination(state?.returnTo), { replace: true });
   if (status === 'checking' || status === 'error') return <SessionStatus/>;
   return <div className="access-spread">
-    <aside className="access-art" aria-hidden="true">
-      <img src="/instruments/access.webp" alt="" width="800" height="800" />
-    </aside>
+    <aside className="access-art"><DeskInstrument instrument="vault" /></aside>
     <section className="access-panel">
       <h1>{user ? 'Your account' : creating ? 'Create an account' : 'Welcome back'}</h1>
       {user && notice && <p role="status">{notice}</p>}

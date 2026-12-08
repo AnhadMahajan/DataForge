@@ -62,4 +62,4 @@ Demo seeding requires `ALLOW_DEMO_SEED=true`, a nonproduction environment and a 
 
 ## Verification
 
-Verified on `2026-12-08`: `npm test` (`50/50` tests passing across `api.test.js` and `science.test.js`) and `cd frontend-react && npm run build` (`2,224` modules, zero chunk-size warnings). HTTP tests mock Mongoose models with disposable local listeners; science tests are in-memory.
+Verified on `2026-12-08`: `npm test` (`50/50` tests passing across `api.test.js` and `science.test.js`) and `cd frontend-react && npm run build` (`2,227` modules, zero chunk-size warnings). HTTP tests mock Mongoose models with disposable local listeners; science tests are in-memory.

@@ -1,3 +1,4 @@
+import { DeskHeader } from '../../components/DeskInstrument';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -342,17 +343,9 @@ export default function SynthesizerPage() {
   const invalidGenerator = !Number.isInteger(seed) || seed < 1 || seed > 2147483646 ||
     (algorithm === 'smote' && (!targetCol || taskType !== 'classification'));
   return (
-    <div className="synth-page">
-      <header className="synth-header">
-        <div>
-
-          <h1 className="synth-title">Synthesizer</h1>
-          <p className="synth-subtitle">
-            Generate new rows from your table. Compare their distributions with the source, or use a real holdout to measure how much predictive signal they retain.
-          </p>
-        </div>
-
-        <div className="synth-actions-bar">
+    <div className="synth-page desk-page">
+      <DeskHeader instrument="spindle" title="Synthesizer" description="Generate new rows from your table. Inspect their distributions or measure how much predictive signal they retain on a real holdout.">
+          <div className="synth-actions-bar">
           <Link className="synth-btn" to={jobResult?.jobId ? '/runs?jobId=' + encodeURIComponent(jobResult.jobId) : '/runs'}>{jobResult?.jobId ? 'Inspect saved run' : 'Saved runs'}</Link>
           <Link className="synth-btn" to={jobResult?.reportId ? '/reports?reportId=' + encodeURIComponent(jobResult.reportId) : '/reports'}>{jobResult?.reportId ? 'Open benchmark report' : 'Evaluation reports'}</Link>
           {jobResult?.jobId && (
@@ -377,8 +370,7 @@ export default function SynthesizerPage() {
             </span>
           </button>
         </div>
-      </header>
-
+      </DeskHeader>
       {notice && (
         <div className="synth-notice" role="status">
           <Sparkles size={16} />

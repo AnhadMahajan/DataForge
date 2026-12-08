@@ -1,3 +1,4 @@
+import { DeskHeader } from '../../components/DeskInstrument';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import './exports.css';
@@ -146,19 +147,11 @@ export default function ExportsPage() {
   };
 
   return (
-    <div className="exports-page">
-      <header className="exports-header">
-        <div>
-          <p className="exports-kicker">Exports &amp; audit</p>
-          <h1 className="exports-title">Export desk</h1>
-          <p className="exports-subtitle">
-            Export synthetic datasets in RFC-4180 CSV, structured JSON, or PostgreSQL DDL and
-            review compliance events.
-          </p>
-        </div>
-        {formatStats && <ExportStatsBar {...formatStats}/>}
-        <Link to="/runs">Choose a saved run</Link>
-      </header>
+    <div className="exports-page desk-page">
+      <DeskHeader instrument="feed" title="Export desk" description="Package generated rows as CSV, JSON, or PostgreSQL DDL and review export activity.">
+          <div className="desk-export-actions">{formatStats && <ExportStatsBar {...formatStats}/>}
+        <Link to="/runs">Choose a saved run</Link></div>
+      </DeskHeader>
       {loadError && <div className="export-status-banner" role="alert">
         {loadError} <button type="button" onClick={refreshLogsAndJobs}>Retry</button>
       </div>}
