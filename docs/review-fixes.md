@@ -1,7 +1,7 @@
 # Review fixes — current contract and rollout
 
 ## Architecture retained
-React/Vite calls Express controllers and pure JavaScript services; MongoDB stores datasets, jobs and reports. `backend/app.js` builds the app without opening a socket or connecting to a database. `backend/server.js` loads configuration and supplies the database connection gate.
+React/Vite (`FE/`) calls Express controllers and pure JavaScript services (`CE2/`); MongoDB stores datasets, jobs, recipes and reports. `CE2/app.js` builds the app without opening a socket or connecting to a database. `CE2/server.js` loads configuration and supplies the database connection gate. `CE1/` preserves the original vanilla HTML/CSS/JS + backend API milestone.
 
 ## Supported science
 - Generators: `copula`, `kde`, `smote`, `gaussian_jitter`. Unknown algorithms (including ADASYN) return 400.

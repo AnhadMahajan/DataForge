@@ -1,0 +1,194 @@
+/* =========================================
+   DataForge — Base Styles
+   Global typography, obsidian body defaults, technical selection
+   ========================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+body {
+  background-color: var(--bg-body);
+  color: var(--text-body);
+  font-family: var(--font-primary);
+  font-size: var(--body);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-body);
+  letter-spacing: var(--ls-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Background subtle ambient grid */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-image: 
+    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.05) 0%, transparent 60%),
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ---- Headings ---- */
+h1 {
+  font-size: var(--h1);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--ls-tight);
+  color: var(--text-primary);
+}
+
+h2 {
+  font-size: var(--h2);
+  font-weight: var(--weight-semi);
+  letter-spacing: var(--ls-tight);
+  color: var(--text-primary);
+}
+
+h3 {
+  font-size: var(--h3);
+  font-weight: var(--weight-semi);
+  color: var(--text-primary);
+}
+
+h4 {
+  font-size: var(--body);
+  font-weight: var(--weight-semi);
+  color: var(--text-primary);
+}
+
+/* ---- Body text ---- */
+p {
+  color: var(--text-body);
+  line-height: var(--lh-body);
+  margin-bottom: var(--space-md);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+/* ---- Links ---- */
+a {
+  color: var(--accent-emerald);
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  opacity: 0.9;
+}
+
+/* ---- Small / Secondary text ---- */
+small,
+.text-small {
+  font-size: var(--small);
+  color: var(--text-secondary);
+}
+
+.text-muted {
+  font-size: var(--small);
+  color: var(--text-muted);
+}
+
+.text-caption {
+  font-family: var(--font-mono);
+  font-size: var(--caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+/* ---- Mono / Code ---- */
+code, pre, .mono {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+pre {
+  background: var(--bg-card-solid);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: var(--space-md);
+  overflow-x: auto;
+  color: #e2e8f0;
+}
+
+code {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.15em 0.45em;
+  border-radius: 4px;
+  color: #34d399;
+}
+
+pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+}
+
+/* ---- Selection ---- */
+::selection {
+  background: rgba(16, 185, 129, 0.28);
+  color: #ffffff;
+}
+
+/* ---- Scrollbar (webkit) ---- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* ---- Horizontal rule ---- */
+hr {
+  border: none;
+  border-top: 1px solid var(--border-light);
+  margin: var(--space-xl) 0;
+}
+
+/* ---- Metric numbers ---- */
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: var(--metric);
+  font-weight: var(--weight-bold);
+  line-height: var(--lh-metric);
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.card-dark .metric-value {
+  color: #ffffff;
+}
+
+.metric-label {
+  font-size: var(--small);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  margin-top: var(--space-xs);
+}
+
+.card-dark .metric-label {
+  color: var(--text-secondary);
+}

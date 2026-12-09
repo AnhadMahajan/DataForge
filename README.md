@@ -2,7 +2,7 @@
 
 [![Live Production App](https://img.shields.io/badge/Production%20App-data--forge--mocha.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://data-forge-mocha.vercel.app)
 [![Live API Telemetry](https://img.shields.io/badge/API%20Telemetry-200%20OK%20Atlas-06b6d4?style=for-the-badge&logo=express&logoColor=white)](https://data-forge-mocha.vercel.app/api/health)
-[![Frontend React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20R3F%20%2B%20Three.js-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend-react/README.md)
+[![Frontend React 18](https://img.shields.io/badge/Frontend-React%2018%20%2B%20R3F%20%2B%20Three.js-61DAFB?style=for-the-badge&logo=react&logoColor=black)](FE/README.md)
 [![MongoDB Atlas](https://img.shields.io/badge/Database-MongoDB%20Atlas%20Cluster-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/cloud/atlas)
 [![Express.js](https://img.shields.io/badge/Backend-Express.js%204.21-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 [![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -120,11 +120,11 @@ Audits report tied-value-correct KS distances, exact empirical Wasserstein-1 dis
 
 ## 🏗️ Hybrid Architecture (Cloud & Client)
 
-DataForge pairs a modern **React 18 + Vite 5 + Three.js / React Three Fiber** single-page application (`frontend-react/`) with a serverless **Express.js 4.21 MVC API** (`backend/`, exposed to Vercel via `api/index.js`) backed by **MongoDB Atlas**, plus resilient offline/evaluator fallbacks when running disconnected:
+DataForge pairs a modern **React 18 + Vite 5 + Three.js / React Three Fiber** single-page application (`FE/`, converted from `CE1/frontend/`) with a serverless **Express.js 4.21 MVC API** (`CE2/`, exposed to Vercel via `api/index.js`) backed by **MongoDB Atlas**, plus resilient offline/evaluator fallbacks when running disconnected:
 
 ```
                              ┌───────────────────────────────────────────────────────────┐
-                             │            DataForge React SPA (frontend-react/)          │
+                             │            DataForge React SPA (FE/)                      │
                              │      Vite 5 · React 18 · R3F / Three.js · Studio UI       │
                              └─────────────────────────────┬─────────────────────────────┘
                                                            │
@@ -133,7 +133,7 @@ DataForge pairs a modern **React 18 + Vite 5 + Three.js / React Three Fiber** si
        ┌───────────────────────────────────────┐                               ┌───────────────────────────────────────┐
        │   Express.js 4.21 MVC REST API        │                               │   Client Fallback & Local Preview     │
        │   Vercel Serverless (api/index.js)    │                               │   Resilient Evaluator Mode            │
-       │   or Local Server (backend/server.js) │                               │                                       │
+       │   or Local Server (CE2/server.js)     │                               │                                       │
        ├───────────────────────────────────────┤       Auto-Fallback /         ├───────────────────────────────────────┤
        │ • /api/auth, /datasets, /synthesis    │◄───── Deterministic Demo ────►│ • Seeded Customer Churn benchmark     │
        │ • /api/evaluation, /export, /health   │       When Unauthenticated    │ • Local fallback synthesis & metrics  │
@@ -149,26 +149,26 @@ DataForge pairs a modern **React 18 + Vite 5 + Three.js / React Three Fiber** si
        └───────────────────────────────────────┘
 ```
 
-- **Cloud & Local API Routing (`frontend-react/src/api/client.js`)**: Uses `VITE_API_URL` if defined; otherwise defaults to `https://data-forge-mocha.vercel.app/api` during local Vite development (`localhost` / `127.0.0.1`) and relative `/api` in production deployments (`vercel.json` rewrites `/api/(.*)` to `/api`). Vite also proxies `/api` to `http://localhost:5000` when targeting a local Express server via `VITE_API_URL=/api`.
+- **Cloud & Local API Routing (`FE/src/api/client.js`)**: Uses `VITE_API_URL` if defined; otherwise defaults to `https://data-forge-mocha.vercel.app/api` during local Vite development (`localhost` / `127.0.0.1`) and relative `/api` in production deployments (`vercel.json` rewrites `/api/(.*)` to `/api`). Vite also proxies `/api` to `http://localhost:5000` when targeting a local Express server via `VITE_API_URL=/api`.
 - **Demo mode**: Explicit illustrative mode provides a small local preview. Failed live requests never substitute fixed audit/benchmark metrics. Local API requests use the Vite proxy unless `VITE_API_URL` is explicitly set.
 
 ---
 
 ## 🖥️ React 18 + 3D Showcase & Workbench Application
 
-DataForge features a **Synthetic Data Studio** landing experience paired with an interactive workbench (`frontend-react/`):
-- **3D & Blender Pipeline**: Scroll-driven 5-chapter Holdout Engine tour ([`Studio.jsx`](frontend-react/src/pages/Studio.jsx), [`EngineScene.jsx`](frontend-react/src/components/EngineScene.jsx)) using Blender-authored GLTF scenes (`/engine/holdout-engine.glb`, `/instruments/*.glb`, `/specimens/*.glb`) with `frameloop="demand"`, still-frame `.webp` fallbacks, a looping distribution contour study (`/engine/distribution-study.mp4`), and an interactive SVG Wasserstein shift explorer ([`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx)).
-- **Live Telemetry & Security**: Shared [`Layout.jsx`](frontend-react/src/components/Layout.jsx) shell (`studio-shell`) checks `/api/health` in workspace routes; [`client.js`](frontend-react/src/api/client.js) defaults `API_BASE` to `/api` (Vite proxy in dev, overridable via `VITE_API_URL`). All data, synthesis, evaluation, and export routes require JWT Bearer authentication and owner-scoped queries.
+DataForge features a **Synthetic Data Studio** landing experience paired with an interactive workbench (`FE/`):
+- **3D & Blender Pipeline**: Scroll-driven 5-chapter Holdout Engine tour ([`Studio.jsx`](FE/src/pages/Studio.jsx), [`EngineScene.jsx`](FE/src/components/EngineScene.jsx)) using Blender-authored GLTF scenes (`/engine/holdout-engine.glb`, `/instruments/*.glb`, `/specimens/*.glb`) with `frameloop="demand"`, still-frame `.webp` fallbacks, a looping distribution contour study (`/engine/distribution-study.mp4`), and an interactive SVG Wasserstein shift explorer ([`EvidenceRoom.jsx`](FE/src/pages/EvidenceRoom.jsx)).
+- **Live Telemetry & Security**: Shared [`Layout.jsx`](FE/src/components/Layout.jsx) shell (`studio-shell`) checks session state in workspace routes; [`client.js`](FE/src/api/client.js) defaults `API_BASE` to `/api` (Vite proxy in dev, overridable via `VITE_API_URL`). All data, synthesis, evaluation, and export routes require JWT Bearer authentication and owner-scoped queries.
 
 | Route | Component | Primary Function |
 |---|---|---|
-| `/` | [`Studio.jsx`](frontend-react/src/pages/Studio.jsx) | Synthetic Data Studio: [`StudioBookends.jsx`](frontend-react/src/pages/StudioBookends.jsx) distribution study video, 5-chapter Holdout Engine tour (`EngineScene.jsx`), and [`EvidenceRoom.jsx`](frontend-react/src/pages/EvidenceRoom.jsx) interactive Wasserstein shift console & 3D instrument drawer (`SignatureDisplay` / `SignatureScene`). |
-| `/datasets` | [`DatasetsPage.jsx`](frontend-react/src/pages/datasets/DatasetsPage.jsx) | CSV/JSON ingestion, Sample Churn import (`POST /api/datasets/sample`), inline target switcher (`PATCH /api/datasets/:id`), empirical IQR & categorical balance bars (`ColumnProfilerTable`), and 20-row previews. |
-| `/inspection` | [`InspectionPage.jsx`](frontend-react/src/pages/workspace/InspectionPage.jsx) | Column issue diagnostics and baseline-vs-dataset schema diffing (`GET /api/datasets/:id/inspection`). |
-| `/synthesizer` | [`SynthesizerPage.jsx`](frontend-react/src/pages/synthesizer/SynthesizerPage.jsx) | Synthesis & preview (`copula`, `kde`, `smote`, `gaussian_jitter`), 3D manifold (`Manifold3DViewer`), `DistributionReview`, per-column fidelity, and `knn`/`decision_tree` holdout benchmarks (`1..5` splits). |
-| `/runs`, `/reports`, `/recipes` | [`RunsPage`](frontend-react/src/pages/workspace/RunsPage.jsx), [`ReportsPage`](frontend-react/src/pages/workspace/ReportsPage.jsx), [`RecipesPage`](frontend-react/src/pages/workspace/RecipesPage.jsx) | Paginated job history with starring, evaluation reports with matched repeat runs, and saved experiment recipes with schema compatibility checks. |
-| `/exports` | [`ExportsPage.jsx`](frontend-react/src/pages/exports/ExportsPage.jsx) | RFC-4180 CSV, Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), job selector dropdown, `CodePreviewModal`, and owner-scoped `AuditLogTable`. |
-| `/auth` | [`AuthPage.jsx`](frontend-react/src/pages/auth/AuthPage.jsx) | Unified JWT account portal with `<RequireSession />` guard (`Session.jsx`), 10+ char password policy (`passwordPolicy.js`), `sessionVersion` rotation, and Blender specimen stage. |
+| `/` | [`Studio.jsx`](FE/src/pages/Studio.jsx) | Synthetic Data Studio: [`StudioBookends.jsx`](FE/src/pages/StudioBookends.jsx) distribution study video, 5-chapter Holdout Engine tour (`EngineScene.jsx`), and [`EvidenceRoom.jsx`](FE/src/pages/EvidenceRoom.jsx) interactive Wasserstein shift console & 3D instrument drawer (`SignatureDisplay` / `SignatureScene`). |
+| `/datasets` | [`DatasetsPage.jsx`](FE/src/pages/datasets/DatasetsPage.jsx) | CSV/JSON ingestion, Sample Churn import (`POST /api/datasets/sample`), inline target switcher (`PATCH /api/datasets/:id`), empirical IQR & categorical balance bars (`ColumnProfilerTable`), and 20-row previews. |
+| `/inspection` | [`InspectionPage.jsx`](FE/src/pages/workspace/InspectionPage.jsx) | Column issue diagnostics and baseline-vs-dataset schema diffing (`GET /api/datasets/:id/inspection`). |
+| `/synthesizer` | [`SynthesizerPage.jsx`](FE/src/pages/synthesizer/SynthesizerPage.jsx) | Synthesis & preview (`copula`, `kde`, `smote`, `gaussian_jitter`), 3D manifold (`Manifold3DViewer`), `DistributionReview`, per-column fidelity, and `knn`/`decision_tree` holdout benchmarks (`1..5` splits). |
+| `/runs`, `/reports`, `/recipes` | [`RunsPage`](FE/src/pages/workspace/RunsPage.jsx), [`ReportsPage`](FE/src/pages/workspace/ReportsPage.jsx), [`RecipesPage`](FE/src/pages/workspace/RecipesPage.jsx) | Paginated job history with starring, evaluation reports with matched repeat runs, and saved experiment recipes with schema compatibility checks. |
+| `/exports` | [`ExportsPage.jsx`](FE/src/pages/exports/ExportsPage.jsx) | RFC-4180 CSV, Structured JSON, and PostgreSQL SQL DDL/DML (`DROP TABLE` opt-in), job selector dropdown, `CodePreviewModal`, and owner-scoped `AuditLogTable`. |
+| `/auth` | [`AuthPage.jsx`](FE/src/pages/auth/AuthPage.jsx) | Unified JWT account portal with `<RequireSession />` guard (`Session.jsx`), 10+ char password policy (`passwordPolicy.js`), `sessionVersion` rotation, and Blender specimen stage. |
 
 ---
 
@@ -625,11 +625,11 @@ curl -X POST https://data-forge-mocha.vercel.app/api/export/sql \
 git clone https://github.com/AnhadMahajan/DataForge.git
 cd DataForge
 npm install
-cd backend && npm install && cd ..
-cd frontend-react && npm install && cd ..
+cd CE2 && npm install && cd ..
+cd FE && npm install && cd ..
 ```
 
-### 2. Configure Environment (`backend/.env` & optional `frontend-react/.env`)
+### 2. Configure Environment (`CE2/.env` & optional `FE/.env`)
 ```env
 PORT=5000
 NODE_ENV=development
@@ -637,20 +637,23 @@ MONGO_URI=mongodb+srv://<username>:<password>@cluster0.ihsxz4p.mongodb.net/dataf
 JWT_SECRET=<unique-random-secret-at-least-32-characters>
 CLIENT_URL=http://localhost:5173
 ```
-During local Vite development (`localhost:5173`), `frontend-react/src/api/client.js` defaults `API_BASE` to `/api` and proxies requests to `http://localhost:5000` via `frontend-react/vite.config.js`. Set `VITE_API_URL` only when targeting an intentional remote backend. `JWT_SECRET` must be a unique random string of at least 32 characters (`backend/config/security.js` rejects published defaults).
+During local Vite development (`localhost:5173`), `FE/src/api/client.js` defaults `API_BASE` to `/api` and proxies requests to `http://localhost:5000` via `FE/vite.config.js`. Set `VITE_API_URL` only when targeting an intentional remote backend. `JWT_SECRET` must be a unique random string of at least 32 characters (`CE2/config/security.js` rejects published defaults).
 
 ### 3. Launch Development Servers & Build
 ```bash
-# Option A: Run React + Vite Frontend (http://localhost:5173)
+# Option A: Run React + Vite Frontend (FE/ -> http://localhost:5173)
 npm run dev
 
-# Option B: Run Express & MongoDB Backend Only (http://localhost:5000)
+# Option B: Run Express & MongoDB MVC Backend (CE2/ -> http://localhost:5000)
 npm run backend
 # Or with Node file watch reload:
 npm run backend:dev
 
-# Option C: Build React Production Bundle (frontend-react/dist/)
+# Option C: Build React Production Bundle (FE/dist/)
 npm run build
+
+# Option D: Run CE1 Vanilla HTML/CSS/JS Static Server (CE1/ -> http://localhost:3005)
+npm run ce1
 ```
 
 ---
@@ -660,11 +663,11 @@ npm run build
 ### 1. React + Vite Production Bundle Verification
 Validates JSX compilation and asset resolution:
 ```bash
-cd frontend-react
+cd FE
 npm run build
 ```
 
-### 2. Backend Security, API & Science Tests (`backend/tests/*.test.js`)
+### 2. Backend Security, API & Science Tests (`CE2/tests/*.test.js`)
 Runs 50 isolated in-memory / mocked HTTP and science tests covering authentication, sessionVersion rotation, owner scoping, JWT secret validation, compute budgets, synthesis/preview/star, dataset inspection, matched recipes, regression & multi-seed `knn`/`decision_tree` benchmarks, KS/Wasserstein/DCR math, and CSV/PostgreSQL exports (without touching `.env` or Atlas):
 ```bash
 npm test
@@ -678,8 +681,13 @@ npm test
 ```
 DataForge/
 ├── api/
-│   └── index.js                     # Vercel serverless entrypoint exporting Express app
-├── backend/                         # Express.js 4.21 & MongoDB Mongoose 8.9 MVC Backend
+│   └── index.js                     # Vercel serverless entrypoint importing CE2/server.js
+├── CE1/                             # First Evaluation Milestone (Vanilla HTML/CSS/JS + Storage API)
+│   ├── backend/                     # Original Express & MongoDB REST API used in CE1
+│   ├── frontend/                    # Vanilla multi-page HTML, CSS, JavaScript, images & GLBs
+│   ├── dev-server.js                # Zero-dependency Node HTTP server (Port 3005)
+│   └── README.md                    # CE1 documentation & local run commands
+├── CE2/                             # Express.js 4.21 & MongoDB Mongoose 8.9 MVC Backend
 │   ├── app.js                       # Side-effect-free createApp() with rate/compute limits & routes
 │   ├── config/                      # DB connection (db.js) & JWT/retired-user policy (security.js)
 │   ├── controllers/                 # MVC Controllers (auth, dataset, synthesis, evaluation, export)
@@ -701,7 +709,7 @@ DataForge/
 │   ├── holdout-storyboard.jpg       # Storyboard reference
 │   └── review-fixes.md              # Current security, science & rollout specification
 │
-├── frontend-react/                  # Vite 5 + React 18 SPA & Synthetic Data Studio (Port 5173)
+├── FE/                              # Vite 5 + React 18 SPA & Synthetic Data Studio (Port 5173)
 │   ├── public/
 │   │   ├── engine/                  # Holdout engine GLB, chapter WebPs & distribution-study.mp4
 │   │   ├── instruments/             # Workbench & Desk instrument GLBs & WebPs (desk-*, access, profile, generate, export)
@@ -709,8 +717,8 @@ DataForge/
 │   ├── src/
 │   │   ├── api/client.js            # Fetch wrapper, JWT storage & /api routing
 │   │   ├── components/              # Layout, DeskInstrument, DeskScene, AuthSpecimenStage, EngineScene, SignatureDisplay, SignatureScene, SpecimenViewer, ui/WebGLErrorBoundary
-│   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, exports/, auth/
-│   │   ├── App.jsx                  # React Router routes (/, /auth, /datasets, /synthesizer, /exports)
+│   │   ├── pages/                   # Studio, StudioBookends, EvidenceRoom, datasets/, synthesizer/, workspace/, exports/, auth/
+│   │   ├── App.jsx                  # React Router routes (/, /auth, /datasets, /inspection, /synthesizer, /runs, /reports, /recipes, /exports)
 │   │   ├── studio.css               # Studio design system & layout styles
 │   │   └── main.jsx                 # React 18 root mount
 │   ├── tools/                       # Blender Python asset build/render scripts (*.py)
@@ -720,11 +728,11 @@ DataForge/
 │   └── vite.config.js               # Vite /api proxy to localhost:5000 & manual vendor chunks
 │
 ├── MEMORY.md                        # Persistent project architecture & memory summary
-├── package.json                     # Root orchestrator scripts ("dev", "backend", "build", "test")
-├── render.yaml                      # Root Render.com Blueprint configuration
+├── package.json                     # Root orchestrator scripts ("dev", "backend", "ce1", "build", "test")
+├── render.yaml                      # Root Render.com Blueprint configuration (rootDir: CE2)
 ├── README.md                        # Main platform documentation
-├── test-suite.js                    # Forwards to node --test backend/tests/*.test.js
-└── vercel.json                      # Vercel config building frontend-react/dist & rewriting /api/*
+├── test-suite.js                    # Forwards to node --test CE2/tests/*.test.js
+└── vercel.json                      # Vercel config building FE/dist & bundling CE2/services/** for /api/*
 ```
 
 ---

@@ -5,16 +5,17 @@
   "type": "module",
   "scripts": {
     "start": "npm run backend",
-    "fullstack": "node -e \"import('./backend/server.js');\"",
-    "dev": "npm --prefix frontend-react run dev",
-    "serve": "npm --prefix frontend-react run preview",
-    "frontend": "npm --prefix frontend-react run dev",
-    "backend": "node backend/server.js",
-    "backend:dev": "node --watch backend/server.js",
-    "backend:test": "node backend/test-backend.js",
-    "backend:seed": "node backend/scripts/seed.js",
-    "build": "npm --prefix frontend-react run build",
-    "test": "node --test backend/tests/*.test.js"
+    "fullstack": "node -e \"import('./CE2/server.js');\"",
+    "dev": "npm --prefix FE run dev",
+    "serve": "npm --prefix FE run preview",
+    "frontend": "npm --prefix FE run dev",
+    "backend": "node CE2/server.js",
+    "backend:dev": "node --watch CE2/server.js",
+    "backend:test": "node CE2/test-backend.js",
+    "backend:seed": "node CE2/scripts/seed.js",
+    "ce1": "node CE1/dev-server.js",
+    "build": "npm --prefix FE run build",
+    "test": "node --test CE2/tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

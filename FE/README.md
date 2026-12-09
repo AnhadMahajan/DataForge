@@ -1,6 +1,6 @@
-# DataForge Frontend (`frontend-react/`)
+# DataForge Frontend (`FE/`)
 
-React 18 + Vite 5 + Three.js / R3F frontend for the DataForge Synthetic Data Studio and Workbench.
+React 18 + Vite 5 + Three.js / R3F frontend for the DataForge Synthetic Data Studio and Workbench (converted from `CE1/frontend/`).
 
 ## Architecture & Routes
 
@@ -28,9 +28,9 @@ Routing is configured in [`src/App.jsx`](src/App.jsx) inside [`src/components/La
 ## Development & Build
 
 ```bash
-cd frontend-react
+cd FE
 npm install
 npm run dev      # Vite dev server on http://localhost:5173 (proxies /api -> localhost:5000)
-npm run build    # Production bundle in frontend-react/dist/
+npm run build    # Production bundle in FE/dist/
 npm run preview  # Preview production build
 ```

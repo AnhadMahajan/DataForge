@@ -9,7 +9,7 @@ services:
     env: node
     plan: free
     region: oregon
-    rootDir: backend
+    rootDir: CE2
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health

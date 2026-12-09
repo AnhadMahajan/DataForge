@@ -3,6 +3,6 @@
  * Bridges requests arriving at /api/* directly to the Express.js MVC Application.
  */
 
-import app from '../backend/server.js';
+import app from '../CE2/server.js';
 
 export default app;
